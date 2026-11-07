@@ -1,0 +1,12 @@
+{
+  "name": "stable-legacy",
+  "version": "0.5.8-hotfix22",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-bundle.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
