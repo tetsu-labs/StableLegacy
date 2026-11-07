@@ -54,3 +54,14 @@
 ## Platform
 - Windows 11 standalone: Node.js不要
 - Android: standalone HTML buildあり
+
+
+## GitHub repository layout
+- `index.html`: file:// friendly entry point
+- `js/stable-legacy.part01.js` ... `part11.js` + `part06b.js`: hotfix22 runtime
+- `css/style.part01.css` ... `part04.css`: UI / race / ranch visuals
+- `scripts/build-bundle.mjs`: optional bundle generator
+- `START_STABLE_LEGACY.bat`: Windows launcher
+
+### Generated background assets
+The chat-packaged Windows/Android builds contain the full generated PNG background assets. The GitHub connector used for this upload cannot directly transfer local binary PNG files, so those four large background PNGs are not committed here. The game logic and SVG/CSS horse/ranch/race rendering remain available; missing background images fall back to the CSS/gradient presentation.
