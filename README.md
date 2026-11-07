@@ -1,0 +1,56 @@
+# Stable Legacy — v0.5.8 hotfix22
+
+## 概要
+競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
+
+## 起動
+`START_STABLE_LEGACY.bat` または `index.html` をダブルクリック。
+
+## hotfix17
+- 調教強度（軽め/標準/強め）、大成功、計測タイム、演出
+- 個体外見、ライブ競り、WebAudio SE
+- 30年キャンペーン、初心者助言、30年バランス監査
+
+## hotfix18 — International Casino Route
+- マカオ / ラスベガスへの海外渡航
+- スロット、ブラックジャック、簡易ポーカートーナメント
+- 賭け金・払戻・渡航費を経営帳簿へ記録
+- カジノ通算収支と履歴を保存
+
+## hotfix19 — Strategy / Influence
+- 影響力 0–100
+- NPC牧場との関係値
+- 調教師/騎手の引き抜き
+- 融資、持分転換、牧場買収、子会社配当
+- 情報屋イベント
+- 調略専用タブ
+
+## hotfix20 — Race Visual Upgrade
+- 2Dベクター馬グラフィック
+- 毛色/白斑
+- 横向きレース馬＋騎手
+- 脚/尻尾アニメーション
+- PHOTO FINISH 演出
+
+## hotfix21 — Ranch Visual Growth
+- 牧場景観を5段階で発展表示
+- 施設レベル・資金・名声・保有馬・傘下牧場を景観へ反映
+- 厩舎、調教場、育成棟、診療所、オーナー邸、本社、傘下牧場を段階表示
+- Stage 5 は `LEGACY EMPIRE`
+
+## hotfix22 — Restart / Save Recovery
+- 再起動時の保存領域エラーで起動不能になる経路を修正
+- 本セーブ破損時はバックアップから自動復旧
+- 「つづきから」でセーブを再読込し、失敗してもタイトルで固まらない
+- 週進行時、ページ非表示時、終了時の自動保存を強化
+- localStorage が利用不能でも新規ゲームを起動可能
+
+## Current verification
+- 73 / 73 tests PASS
+- Structure check PASS
+- 100-year long-run integrity PASS
+- Legacy save migration PASS
+
+## Platform
+- Windows 11 standalone: Node.js不要
+- Android: standalone HTML buildあり
