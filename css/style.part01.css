@@ -116,7 +116,7 @@ table td,table th{border-bottom:1px solid #294937}
  position:fixed;inset:0;z-index:99999;overflow:hidden;
  background:
  linear-gradient(90deg,rgba(3,15,10,.74) 0%,rgba(4,18,12,.54) 44%,rgba(7,14,10,.08) 70%,rgba(3,8,6,.3) 100%),
- url("stable_title_premium.png") center/cover no-repeat,
+ url("../assets/stable_title_premium.svg") center/cover no-repeat,
  linear-gradient(135deg,#07130e,#122117 45%,#1f1c12);
  color:#f4e7c3;
  transition:opacity .45s ease,visibility .45s ease;
