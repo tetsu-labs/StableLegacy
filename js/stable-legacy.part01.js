@@ -118,7 +118,7 @@ const runtimeRandom = () => runtimeRng.next();
 
 
 "use strict";
-const VERSION="0.5.8-hotfix23";
+const VERSION="0.5.8-hotfix24";
 const NAMES_A=["アーク","ノヴァ","ミスト","ルーク","シエル","ヴァイス","クロノ","レイ","セレス","アルバ","ゼファー","オルカ","リベル","ルミナ","ガルド"];
 const NAMES_B=["スター","ブレード","フェザー","ストーム","グレイス","フレア","リーフ","クラウン","スピカ","ロード","ハート","ノート","ウイング","ランナー","サージ"];
 const BLOOD=["Northern Arc","Royal Crest","Sunday Vale","Mr. Fleet","Halo Mist","Native Road","Red Crown","Blue Dancer","Green Desert","Silver Hawk","Prime Stage","Moon River"];
