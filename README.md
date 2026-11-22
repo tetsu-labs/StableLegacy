@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix23
+# Stable Legacy — v0.5.8 hotfix24
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -63,7 +63,9 @@
 - `scripts/build-bundle.mjs`: optional bundle generator
 - `START_STABLE_LEGACY.bat`: Windows launcher
 
-### Generated background assets
+### Background assets
+GitHub版は `assets/` 配下の軽量SVG背景を直接利用します。タイトル・厩舎・レースの3画面で外部PNGなしに背景が表示され、`file://` 起動でも相対パスで読み込めます。
+
 The chat-packaged Windows/Android builds contain the full generated PNG background assets. The GitHub connector used for this upload cannot directly transfer local binary PNG files, so those four large background PNGs are not committed here. The game logic and SVG/CSS horse/ranch/race rendering remain available; missing background images fall back to the CSS/gradient presentation.
 
 
@@ -75,3 +77,10 @@ The chat-packaged Windows/Android builds contain the full generated PNG backgrou
 - 影響力82%、未買収NPC関係値85%を継承
 - 歴代当主成績・一族威信・先代レガシーを記録
 - 後継者特性を実処理へ接続：生産家/経営者/交渉人/調教師肌/国際派
+
+
+## hotfix24 — GitHub Visual Asset Completion
+- タイトル・厩舎・レース背景をSVG化
+- GitHub上に `assets/stable_title_premium.svg` / `stable_stable_premium.svg` / `stable_race_premium.svg` を追加
+- CSSのPNG参照をSVGへ置換
+- clone後の `file://` 起動で背景欠落しない構成へ変更
