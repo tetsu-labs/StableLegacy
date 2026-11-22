@@ -1,11 +1,11 @@
-Stable Legacy v0.5.8 hotfix23 Windows Standalone
+Stable Legacy v0.5.8 hotfix24 Windows Standalone
 
 起動方法:
 1. ZIPを「すべて展開」してください。
 2. START_STABLE_LEGACY.bat をダブルクリックしてください。
    index.html の直接ダブルクリックでも動作します。
 
-hotfix23:
+hotfix24:
 - 再起動時のセーブ読込をフェイルセーフ化
 - file:// で localStorage が拒否されても新規ゲーム起動可能
 - 壊れた本セーブからバックアップへ自動復旧
@@ -18,9 +18,15 @@ hotfix23:
 長期プレイでは「自動/ログ」→「セーブJSON書出し」も定期的に利用してください。
 
 
-hotfix23:
+hotfix24:
 - 主人公の年齢進行と世代交代を追加
 - 62歳から後継者候補3名を選択可能
 - 68歳で未選択なら自動継承
 - 資産・負債・馬はそのまま継承、人脈と影響力は一部減衰
 - 歴代当主と特性ボーナスを記録
+
+
+hotfix24:
+- GitHub版の背景画像不足を解消
+- タイトル・厩舎・レース背景を軽量SVGとして同梱
+- 外部PNGなしで file:// 起動時にも背景表示
