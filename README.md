@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix22
+# Stable Legacy — v0.5.8 hotfix23
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -65,3 +65,13 @@
 
 ### Generated background assets
 The chat-packaged Windows/Android builds contain the full generated PNG background assets. The GitHub connector used for this upload cannot directly transfer local binary PNG files, so those four large background PNGs are not committed here. The game logic and SVG/CSS horse/ranch/race rendering remain available; missing background images fall back to the CSS/gradient presentation.
+
+
+## hotfix23 — Owner Dynasty Succession
+- 主人公年齢を毎年進行
+- 62歳から後継者候補3名を提示
+- 68歳まで未選択なら適性最高候補へ自動交代
+- 現金・馬・牧場・負債は100%継承
+- 影響力82%、未買収NPC関係値85%を継承
+- 歴代当主成績・一族威信・先代レガシーを記録
+- 後継者特性を実処理へ接続：生産家/経営者/交渉人/調教師肌/国際派
