@@ -48,18 +48,21 @@ function renderFinance(){
 
 function renderRecord(){
  const el=document.getElementById("tab-record");if(!el)return;
- const all=[...(S.horses||[]),...(S.mares||[])];
+ const all=[...(S.horses||[]),...(S.mares||[]),...(S.hallOfFame||[])];
  const ranked=all.slice().sort((a,b)=>(b.earnings||0)-(a.earnings||0));
- const g1=all.reduce((s,h)=>s+(h.gradeWins||0),0);
+ const g1=S.totalG1||all.reduce((s,h)=>s+(h.g1Wins||0),0);
+ const season=(S.seasonHistory||[]).slice(0,12);
  el.innerHTML=`<div class="record-grid">
   <div class="record-stat"><div class="muted">通算勝利</div><div class="kpi">${S.totalWins||0}</div></div>
   <div class="record-stat"><div class="muted">通算獲得賞金</div><div class="kpi">${yen(S.totalEarnings||0)}</div></div>
-  <div class="record-stat"><div class="muted">G1級勝利</div><div class="kpi">${g1}</div></div>
+  <div class="record-stat"><div class="muted">G1勝利</div><div class="kpi">${g1}</div></div>
  </div>
+ <div style="margin-top:12px">${typeof bloodlineWorldHtml==="function"?bloodlineWorldHtml():""}</div>
  <div class="ops-grid" style="margin-top:12px">
-  <div class="card"><h2>歴代トップホース</h2>${ranked.slice(0,10).map((h,i)=>`<div class="item"><div class="top"><b>${i+1}. ${h.name}</b><span>${yen(h.earnings||0)}</span></div><div class="small">${h.wins||0}勝 / G1 ${h.gradeWins||0}勝 / 能力 ${ability(h)}</div></div>`).join("")||'<span class="muted">記録なし</span>'}</div>
-  <div class="card"><h2>年度史</h2><div class="list">${(S.yearHistory||S.history||[]).slice(0,12).map(x=>`<div class="item small">${typeof x==="string"?x:(x.text||JSON.stringify(x))}</div>`).join("")||'<span class="muted">年度史なし</span>'}</div></div>
- </div>`;
+  <div class="card"><h2>歴代トップホース</h2>${ranked.slice(0,10).map((h,i)=>`<div class="item"><div class="top"><b>${i+1}. ${h.name}</b><span>${yen(h.earnings||0)}</span></div><div class="small">${h.wins||0}勝 / G1 ${h.g1Wins||0}勝 / ${h.sireLine||"-"}</div></div>`).join("")||'<span class="muted">記録なし</span>'}</div>
+  <div class="card"><h2>年度代表・リーディングサイアー</h2><div class="list">${season.map(x=>`<div class="item small"><div class="top"><b>${x.year}年 ${x.champion}</b><span>G1 ${x.g1||0}</span></div><div>${x.owner||""} / Leading Sire: <b>${x.leadingSire||"-"}</b></div></div>`).join("")||'<span class="muted">年度史なし</span>'}</div></div>
+ </div>
+ <div style="margin-top:12px">${typeof bloodlineHistoryHtml==="function"?bloodlineHistoryHtml():""}</div>`;
 }
 
 function renderAll(){
