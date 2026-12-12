@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix27
+# Stable Legacy — v0.5.8 hotfix28
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -114,3 +114,12 @@ The chat-packaged Windows/Android builds contain the full generated PNG backgrou
 - 昇格時に名声・影響力・一族威信を獲得
 - 上位系統は産駒へ安定性・大舞台・健康の小ボーナス
 - 記録画面に各自家系統の昇格進捗と達成条件を表示
+
+
+## hotfix28 — Legacy Traits
+- 競走・繁殖実績から固有のLegacy Traitを獲得
+- クラシック三冠 / 無敗王者 / G1レジェンド / 道悪巧者 / 晩成王 / 鉄馬 / 大舞台の鬼 / 快速王 / 長距離王 / 名繁殖牝馬 / 名種牡馬 / 系統始祖
+- Traitは馬史と記録画面に永続保存
+- 配合時、父母のTraitが低確率で「血統レガシー」として最大2個まで産駒へ弱く影響
+- 効果は安定性・大舞台・健康・スピード・スタミナ等の+1〜+2に限定
+- Legendary/Dynasty Trait獲得時は名声・影響力・一族威信にも反映
