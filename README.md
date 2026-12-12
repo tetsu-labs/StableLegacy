@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix24
+# Stable Legacy — v0.5.8 hotfix25
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -84,3 +84,13 @@ The chat-packaged Windows/Android builds contain the full generated PNG backgrou
 - GitHub上に `assets/stable_title_premium.svg` / `stable_stable_premium.svg` / `stable_race_premium.svg` を追加
 - CSSのPNG参照をSVGへ置換
 - clone後の `file://` 起動で背景欠落しない構成へ変更
+
+
+## hotfix25 — Breeding Simulator
+- 選択した繁殖牝馬×種牡馬を240頭固定シードで仮想生成
+- 実際の産駒生成式と同系統の遺伝計算を使用
+- SP/ST/PW/根性/瞬発/大舞台の10–90パーセンタイル表示
+- 総合能力レンジ、距離予測、芝/ダート傾向を表示
+- G1級競走指数80以上の推定確率を表示
+- インブリード/アウトブリード/ニックス/父系/母父効果を可視化
+- 故障リスク推定と計算根拠を詳細表示
