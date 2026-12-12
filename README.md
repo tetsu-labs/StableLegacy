@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix26
+# Stable Legacy — v0.5.8 hotfix27
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -105,3 +105,12 @@ The chat-packaged Windows/Android builds contain the full generated PNG backgrou
 - 直近年のシェア上昇/低下と簡易スパークライン表示
 - 記録画面に世界血統ランキング・勢力推移を統合
 - 今後生産した産駒へ homebred フラグを明示
+
+
+## hotfix27 — Player Bloodline Establishment
+- 条件を満たした自家生産牡馬が種牡馬入りすると、その馬を始祖とする自家系統を創設
+- 昇格段階: 自家系統 → 有力系統 → 世界系統 → LEGACY LINE
+- 昇格条件に世界シェア、産駒数、勝利数、G1勝利、賞金を使用
+- 昇格時に名声・影響力・一族威信を獲得
+- 上位系統は産駒へ安定性・大舞台・健康の小ボーナス
+- 記録画面に各自家系統の昇格進捗と達成条件を表示
