@@ -57,6 +57,7 @@ function renderRecord(){
   <div class="record-stat"><div class="muted">通算獲得賞金</div><div class="kpi">${yen(S.totalEarnings||0)}</div></div>
   <div class="record-stat"><div class="muted">G1勝利</div><div class="kpi">${g1}</div></div>
  </div>
+ <div style="margin-top:12px">${typeof legacyTraitRecordHtml==="function"?legacyTraitRecordHtml():""}</div>
  <div style="margin-top:12px">${typeof playerBloodlineHtml==="function"?playerBloodlineHtml():""}</div>\n <div style="margin-top:12px">${typeof bloodlineWorldHtml==="function"?bloodlineWorldHtml():""}</div>
  <div class="ops-grid" style="margin-top:12px">
   <div class="card"><h2>歴代トップホース</h2>${ranked.slice(0,10).map((h,i)=>`<div class="item"><div class="top"><b>${i+1}. ${h.name}</b><span>${yen(h.earnings||0)}</span></div><div class="small">${h.wins||0}勝 / G1 ${h.g1Wins||0}勝 / ${h.sireLine||"-"}</div></div>`).join("")||'<span class="muted">記録なし</span>'}</div>
