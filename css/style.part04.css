@@ -112,3 +112,20 @@
 .readable-commentary{font-size:13px;line-height:1.7;letter-spacing:.01em}.readable-commentary strong{color:#f1d47a}
 @media(max-width:900px){.race-focus-card{grid-template-columns:1fr 70px 1fr 1fr}.race-focus-card>div:nth-child(n+5){grid-column:auto}.replay-position-chip{display:none}}
 @media(max-width:650px){.race-focus-card{grid-template-columns:1fr 60px}.hotfix31-race .race-entry{grid-template-columns:30px 1fr 46px}.race-live-meta span:nth-child(2){display:none}.hotfix31-race .live-top3{min-width:110px}}
+
+
+/* hotfix32: beginner / advanced UI modes */
+#uiModeDock{position:fixed;right:14px;bottom:14px;z-index:1200;max-width:360px}
+.ui-mode-badge{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid rgba(216,176,86,.38);border-radius:10px;background:rgba(8,20,15,.94);box-shadow:0 8px 24px rgba(0,0,0,.34);backdrop-filter:blur(7px)}
+.ui-mode-badge>span{font-weight:800;color:#edd17b;white-space:nowrap}.ui-mode-badge small{opacity:.7;line-height:1.35}.ui-mode-badge button{font-size:10px;padding:5px 8px}
+.beginner-guide,.beginner-summary-strip,.beginner-callout{margin-bottom:12px}
+.beginner-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px}.beginner-actions button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;min-height:70px}.beginner-actions small{opacity:.72;margin-top:4px}
+.beginner-summary-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.beginner-summary-strip>div{padding:9px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:#0a1813;display:flex;flex-direction:column}.beginner-summary-strip small{opacity:.65}.beginner-summary-strip b{color:#e7ca77;margin-top:2px}
+.beginner-callout{padding:10px 12px;border:1px solid rgba(216,176,86,.28);border-radius:9px;background:linear-gradient(90deg,rgba(216,176,86,.08),rgba(0,0,0,.04));display:flex;flex-direction:column}.beginner-callout b{color:#ecd17c}.beginner-callout span{margin-top:3px}.beginner-callout small{margin-top:3px;opacity:.67}
+.ui-mode-settings{margin-bottom:12px}.ui-mode-buttons{display:flex;gap:7px}
+body[data-ui-mode="beginner"] .advanced-only{display:none!important}
+body[data-ui-mode="advanced"] .beginner-guide,
+body[data-ui-mode="advanced"] .beginner-summary-strip,
+body[data-ui-mode="advanced"] .beginner-callout{display:none!important}
+body[data-ui-mode="advanced"] #uiModeDock .ui-mode-badge{border-color:rgba(106,164,211,.45)}
+@media(max-width:760px){#uiModeDock{left:8px;right:8px;bottom:8px;max-width:none}.ui-mode-badge{grid-template-columns:1fr auto}.ui-mode-badge small{grid-column:1/-1;grid-row:2}.beginner-actions{grid-template-columns:1fr}.beginner-summary-strip{grid-template-columns:1fr 1fr}}
