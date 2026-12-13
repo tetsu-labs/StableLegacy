@@ -40,7 +40,7 @@ try{
      bloodlineHistory:(s.bloodlineHistory||[]).length,
      chronicle:(s.chronicle||[]).length,
      dynastyGeneration:s.dynasty?.generation||1,
-     errors:(s.errorLogs||s.errorLog||[]).length
+     errors:(s.errorLogs||[]).length+(s.errorLog||[]).length
    };
  });
  assert.equal(long100.year>=100,true,"100-year simulation should reach year 100");
