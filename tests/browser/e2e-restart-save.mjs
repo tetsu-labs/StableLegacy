@@ -70,7 +70,27 @@ try{
  const autosaved=await page.evaluate(()=>JSON.parse(localStorage.getItem("stableLegacySave")));
  assert.notEqual(autosaved.week,beforeWeek);
 
- // 6) browser smoke for critical new systems
+ // 6) showcase mode must not overwrite normal save
+ const normalSaveBeforeDemo=await page.evaluate(()=>localStorage.getItem("stableLegacySave"));
+ await page.evaluate(()=>window.startDemoMode());
+ const demoState=await page.evaluate(()=>({
+   demo:window.__stableLegacyTest.getState().demoMode===true,
+   year:window.__stableLegacyTest.getState().year,
+   horses:window.__stableLegacyTest.getState().horses.map(h=>h.name),
+   playerLines:(window.__stableLegacyTest.getState().playerBloodlines||[]).length
+ }));
+ assert.equal(demoState.demo,true);
+ assert.equal(demoState.year,18);
+ assert.equal(demoState.horses.includes("LEGACY NOVA"),true);
+ assert.equal(demoState.playerLines>0,true);
+ await page.evaluate(()=>window.saveGame());
+ const normalSaveAfterDemo=await page.evaluate(()=>localStorage.getItem("stableLegacySave"));
+ assert.equal(normalSaveAfterDemo,normalSaveBeforeDemo,"showcase must not overwrite normal save");
+ await page.evaluate(()=>window.exitDemoMode());
+ await page.click('[data-action="continueFromTitle"]');
+ assert.equal(await page.evaluate(()=>window.__stableLegacyTest.getState().money),12345678);
+
+ // 7) browser smoke for critical new systems
  const smoke=await page.evaluate(()=>({
    bloodlines:typeof window.worldBloodlineRows==="function",
    simulator:typeof window.breedingSimulation==="function",
@@ -82,7 +102,7 @@ try{
  await ctx.close();
 
  assert.equal(errors.length,0,"browser page errors: "+errors.join("\n"));
- console.log("E2E PASS: navigation/save/restart/recovery/autosave/new systems");
+ console.log("E2E PASS: navigation/save/restart/recovery/autosave/showcase/new systems");
 }finally{
  server.kill("SIGTERM");
  await rm(profile,{recursive:true,force:true});
