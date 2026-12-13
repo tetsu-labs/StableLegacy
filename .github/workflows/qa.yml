@@ -1,0 +1,29 @@
+name: Stable Legacy QA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  browser-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Syntax check runtime parts
+        run: |
+          for f in js/*.js; do node --check "$f"; done
+      - name: Real-browser restart/save E2E
+        run: npm run qa:e2e
+      - name: 30/100-year long-run QA
+        run: npm run qa:long
