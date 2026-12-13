@@ -117,3 +117,11 @@ renderAll=function(){__hotfix31RenderAll();applyUiModeDecorations()};
 window.setUiMode=setUiMode;
 window.uiModeEnsure=uiModeEnsure;
 window.isAdvancedMode=isAdvancedMode;
+window.renderHome=renderHome;
+window.renderStable=renderStable;
+window.renderBreed=renderBreed;
+window.renderRace=renderRace;
+window.renderRecord=renderRecord;
+window.renderTools=renderTools;
+window.renderAll=renderAll;
+try{renderAll();applyUiModeDecorations()}catch(e){if(typeof captureError==="function")captureError(e,"hotfix32.postload")}
