@@ -71,10 +71,10 @@ function strategyTick(){
  for(const loan of st.loans.filter(x=>x.status==="active"&&x.due<=now)){
   const farm=farmById(loan.farmId);if(!farm){loan.status="lost";continue}
   const repay=Math.round(loan.principal*(1+loan.rate));
-  if(farm.wealth>=repay*1.15){farm.wealth-=repay;moneyIn(repay,"牧場融資返済",`${farm.name} 融資返済`);loan.status="repaid";changeRelation(farm,6,"融資完済");gainInfluence(1,"融資回収");strategyLog(`${farm.name}から ${yen(repay)} を回収。`)}
+  if(farm.wealth>=repay*1.15){farm.wealth-=repay;farm.debt=Math.max(0,(farm.debt||0)-loan.principal);moneyIn(repay,"牧場融資返済",`${farm.name} 融資返済`);loan.status="repaid";changeRelation(farm,6,"融資完済");gainInfluence(1,"融資回収");strategyLog(`${farm.name}から ${yen(repay)} を回収。`)}
   else{loan.status="equity";farm.debt=Math.max(0,(farm.debt||0)-loan.principal);const equity=clamp(Math.round(loan.principal/Math.max(1000000,farm.wealth+loan.principal)*100),5,35);farm.playerEquity=clamp((farm.playerEquity||0)+equity,0,80);changeRelation(farm,-8,"債務の持分転換");gainInfluence(2,"牧場持分取得");strategyLog(`${farm.name}の返済不能債権を持分${equity}%へ転換。`)}
  }
- for(const acq of st.acquisitions){const farm=farmById(acq.farmId);if(!farm||!farm.acquired)continue;const div=Math.max(20000,Math.round((farm.wealth*.0025+farm.reputation*1500+farm.strength*1200)/10000)*10000);moneyIn(div,"子会社配当",`${farm.name} 牧場収益`);farm.wealth=Math.max(1000000,farm.wealth-div)}
+ for(const acq of st.acquisitions){const farm=farmById(acq.farmId);if(!farm||!farm.acquired)continue;const target=Math.max(20000,Math.round((farm.wealth*.0025+farm.reputation*1500+farm.strength*1200)/10000)*10000);const div=Math.min(target,Math.max(0,Math.floor(farm.wealth-1000000)));if(div>0){moneyIn(div,"子会社配当",`${farm.name} 牧場収益`);farm.wealth-=div}}
 }
 function poachTrainer(farmId){
  return safe(()=>{const farm=farmById(farmId),st=strategyState();if(!farm||farm.acquired)return false;if((S.influence||0)<20){showGameMoment("lock","影響力不足","必要影響力 20",`現在 ${S.influence||0}`);return false}if(st.negotiationKey===turnKey()){showGameMoment("lock","今週は交渉済み","交渉は週1回まで");return false}
