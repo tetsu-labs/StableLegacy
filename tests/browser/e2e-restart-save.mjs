@@ -101,6 +101,36 @@ try{
    uiMode:typeof window.setUiMode==="function"
  }));
  assert.deepEqual(smoke,{bloodlines:true,simulator:true,rotation:true,chronicle:true,uiMode:true});
+ // 8) NPC budgets and financial conservation (isolated in-memory fixtures)
+ const financeChecks=await page.evaluate(()=>{
+   const s=window.__stableLegacyTest.getState();
+   const base={strength:65,reputation:40,wealth:0,debt:0};
+   const cases=[{...base},{...base,wealth:8000000,debt:6000000},{...base,wealth:12000000},{...base,wealth:30000000,strength:80},{...base,wealth:1000000000,strength:85}];
+   const plans=cases.map(n=>window.npcBudgetPlan(n));
+   const budgetOk=plans.every((p,i)=>Number.isFinite(p.investment)&&p.investment>=0&&p.investment<=6000000&&p.operating+p.investment<=cases[i].wealth);
+   const original=structuredClone(s);
+   try{
+     const farm={id:"qa-farm",name:"QA Farm",wealth:10000000,debt:5000000,reputation:40,strength:65,relation:0,g1:0,acquired:false,playerEquity:0};
+     s.npcFarms=[farm];s.strategy.loans=[{farmId:farm.id,principal:5000000,rate:.08,due:0,status:"active"}];s.strategy.acquisitions=[];
+     const before=s.money+farm.wealth;
+     window.strategyTick();
+     const repaymentOk=farm.debt===0&&s.strategy.loans[0].status==="repaid"&&s.money+farm.wealth===before;
+     farm.acquired=true;farm.wealth=1000000;s.strategy.acquisitions=[{farmId:farm.id}];
+     const noCash=s.money;window.strategyTick();
+     const reserveOk=s.money===noCash&&farm.wealth===1000000;
+     farm.wealth=1010000;const total=s.money+farm.wealth;window.strategyTick();
+     const dividendOk=farm.wealth===1000000&&s.money+farm.wealth===total;
+     farm.acquired=false;farm.wealth=1000000;farm.debt=5000000;s.strategy.acquisitions=[];s.strategy.loans=[{farmId:farm.id,principal:5000000,rate:.08,due:0,status:"active"}];
+     const beforeDefault=s.money;window.strategyTick();
+     const defaultOk=farm.debt===0&&s.strategy.loans[0].status==="equity"&&farm.playerEquity>0&&s.money===beforeDefault;
+     farm.wealth=12000000;window.simulateNpcYear();
+     const account=farm.managementHistory.at(-1);
+     const annualOk=account.opening+account.revenue-account.operating-account.investment===account.closing&&account.closing===farm.wealth;
+     return {budgetOk,repaymentOk,reserveOk,dividendOk,defaultOk,annualOk};
+   }finally{for(const k of Object.keys(s))delete s[k];Object.assign(s,original);}
+ });
+ assert.deepEqual(financeChecks,{budgetOk:true,repaymentOk:true,reserveOk:true,dividendOk:true,defaultOk:true,annualOk:true});
+ console.log("NPC finance PASS: budgets/repayment/reserve/dividend/default/annual accounts");
  await ctx.close();
 
  assert.equal(errors.length,0,"browser page errors: "+errors.join("\n"));
