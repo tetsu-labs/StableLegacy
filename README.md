@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix28
+# Stable Legacy — v0.5.8 hotfix29
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -123,3 +123,11 @@ The chat-packaged Windows/Android builds contain the full generated PNG backgrou
 - 配合時、父母のTraitが低確率で「血統レガシー」として最大2個まで産駒へ弱く影響
 - 効果は安定性・大舞台・健康・スピード・スタミナ等の+1〜+2に限定
 - Legendary/Dynasty Trait獲得時は名声・影響力・一族威信にも反映
+
+
+## hotfix29 — Integrated Horse & Dynasty Chronicle
+- 名馬史と一族史を1本の年代記へ統合
+- 年・当主・年度代表馬・Leading Sire・G1・Legacy Traits・自家系統創設/昇格を同じタイムラインで表示
+- 個別名馬の生涯イベントをデビューから引退・繁殖・血統影響まで追跡
+- 旧セーブでは既存の馬史、年度史、歴代当主、自家系統から年代記を自動再構築
+- 最大1,200イベント、記録画面では直近30年を年代別に表示
