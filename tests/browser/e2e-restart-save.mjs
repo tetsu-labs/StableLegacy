@@ -88,7 +88,9 @@ try{
  assert.equal(normalSaveAfterDemo,normalSaveBeforeDemo,"showcase must not overwrite normal save");
  await page.evaluate(()=>window.exitDemoMode());
  await page.click('[data-action="continueFromTitle"]');
- assert.equal(await page.evaluate(()=>window.__stableLegacyTest.getState().money),12345678);
+ const restoredAfterDemo=await page.evaluate(()=>{const s=window.__stableLegacyTest.getState();return {money:s.money,year:s.year,month:s.month,week:s.week,uiMode:s.uiMode};});
+ const expectedAfterDemo=JSON.parse(normalSaveBeforeDemo);
+ assert.deepEqual(restoredAfterDemo,{money:expectedAfterDemo.money,year:expectedAfterDemo.year,month:expectedAfterDemo.month,week:expectedAfterDemo.week,uiMode:expectedAfterDemo.uiMode},"continuing after showcase must restore the latest normal save, including weekly costs");
 
  // 7) browser smoke for critical new systems
  const smoke=await page.evaluate(()=>({
