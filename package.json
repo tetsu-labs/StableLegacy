@@ -1,12 +1,18 @@
 {
   "name": "stable-legacy",
-  "version": "0.5.8-hotfix32",
+  "version": "0.5.8-hotfix33",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build-bundle.mjs"
+    "build": "node scripts/build-bundle.mjs",
+    "qa:e2e": "node tests/browser/e2e-restart-save.mjs",
+    "qa:long": "node tests/browser/long-run-qa.mjs",
+    "qa": "npm run qa:e2e && npm run qa:long"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "^1.57.0"
   }
 }
