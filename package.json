@@ -1,6 +1,6 @@
 {
   "name": "stable-legacy",
-  "version": "0.5.8-hotfix33",
+  "version": "0.5.8-hotfix34",
   "private": true,
   "type": "module",
   "scripts": {
