@@ -131,6 +131,18 @@ try{
  });
  assert.deepEqual(financeChecks,{budgetOk:true,repaymentOk:true,reserveOk:true,dividendOk:true,defaultOk:true,annualOk:true});
  console.log("NPC finance PASS: budgets/repayment/reserve/dividend/default/annual accounts");
+ // 9) Legacy NPC save migration: missing fields, stale debt and corrupt history.
+ const migration=await page.evaluate(()=>{
+   const fixture=structuredClone(window.__stableLegacyTest.getState());
+   fixture.npcFarms=[null,{id:"legacy-qa",name:"Legacy QA",wealth:-1,strength:200,debt:9000000,acquired:false,managementHistory:[null,{opening:1}]}];
+   fixture.strategy.loans=[{farmId:"legacy-qa",principal:5000000,status:"repaid"},{farmId:"legacy-qa",principal:2000000,status:"active"}];
+   const migrated=window.migrate(fixture);
+   const farm=migrated.npcFarms[0];
+   return {count:migrated.npcFarms.length,wealth:farm.wealth,strength:farm.strength,debt:farm.debt,history:farm.managementHistory.length,distress:farm.distress};
+ });
+ assert.deepEqual(migration,{count:1,wealth:0,strength:95,debt:2000000,history:0,distress:true});
+ console.log("Legacy NPC migration PASS");
+
  await ctx.close();
 
  assert.equal(errors.length,0,"browser page errors: "+errors.join("\n"));
