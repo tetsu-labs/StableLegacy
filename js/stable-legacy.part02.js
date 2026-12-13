@@ -110,7 +110,18 @@ function migrate(s){
  s.strategy=(s.strategy&&typeof s.strategy==="object")?s.strategy:{history:[],staffBonuses:[],intel:null,intelKey:null,negotiationKey:null,loans:[],acquisitions:[]};
  s.strategy.history=Array.isArray(s.strategy.history)?s.strategy.history:[];s.strategy.staffBonuses=Array.isArray(s.strategy.staffBonuses)?s.strategy.staffBonuses:[];s.strategy.loans=Array.isArray(s.strategy.loans)?s.strategy.loans:[];s.strategy.acquisitions=Array.isArray(s.strategy.acquisitions)?s.strategy.acquisitions:[];
  s.strategy.intel=(s.strategy.intel&&typeof s.strategy.intel==="object")?s.strategy.intel:null;s.strategy.intelKey=typeof s.strategy.intelKey==="string"?s.strategy.intelKey:null;s.strategy.negotiationKey=typeof s.strategy.negotiationKey==="string"?s.strategy.negotiationKey:null;
- (s.npcFarms||[]).forEach((n,i)=>{n.id=n.id||`farm-${i+1}`;n.relation=clamp(Number(n.relation)||0,-100,100);n.debt=Number(n.debt)||0;n.acquired=!!n.acquired;n.playerEquity=clamp(Number(n.playerEquity)||0,0,100);n.distress=!!n.distress});
+ s.npcFarms=s.npcFarms.filter(n=>n&&typeof n==="object"&&!Array.isArray(n));
+ const activeDebt=new Map();
+ for(const loan of s.strategy.loans){if(loan?.status==="active"&&Number.isFinite(Number(loan.principal))&&Number(loan.principal)>0)activeDebt.set(loan.farmId,(activeDebt.get(loan.farmId)||0)+Number(loan.principal))}
+ const npcNumber=(v,fallback,min,max)=>v!==null&&v!==""&&Number.isFinite(Number(v))?clamp(Number(v),min,max):fallback;
+ s.npcFarms.forEach((n,i)=>{
+  n.id=n.id||`farm-${i+1}`;n.relation=npcNumber(n.relation,0,-100,100);
+  n.wealth=npcNumber(n.wealth,5000000,0,Number.MAX_SAFE_INTEGER);
+  n.strength=npcNumber(n.strength,60,45,95);n.reputation=npcNumber(n.reputation,20,10,99);
+  n.g1=npcNumber(n.g1,0,0,Number.MAX_SAFE_INTEGER);n.seasonG1=npcNumber(n.seasonG1,0,0,Number.MAX_SAFE_INTEGER);
+  n.debt=activeDebt.get(n.id)||0;n.acquired=!!n.acquired;n.playerEquity=n.acquired?100:npcNumber(n.playerEquity,0,0,100);n.distress=n.wealth<4500000;
+  n.managementHistory=(Array.isArray(n.managementHistory)?n.managementHistory:[]).filter(x=>x&&typeof x==="object"&&["opening","revenue","operating","investment","profit","closing"].every(k=>Number.isFinite(x[k]))).slice(-30);
+ });
  s.tutorial=(s.tutorial&&typeof s.tutorial==="object")?s.tutorial:{dismissed:false,flags:{}};s.tutorial.flags=(s.tutorial.flags&&typeof s.tutorial.flags==="object")?s.tutorial.flags:{};const tf=s.tutorial.flags;tf.stable=!!tf.stable;tf.train=!!tf.train;tf.race=!!tf.race||s.records.length>0;tf.week=!!tf.week||!(s.year===1&&s.month===1&&s.week===1);tf.breed=!!tf.breed||s.foalQueue.length>0;
  s.horses.forEach(ensureHorse);s.mares.forEach(ensureHorse);s.stallions.forEach(x=>{ensureHorse(x);x.fee=x.fee||300000;x.studEarnings=x.studEarnings||0});s.foalQueue=s.foalQueue.filter(f=>f&&f.horse).map(f=>{ensureHorse(f.horse);f.due=Math.max(0,Number(f.due)||0);return f});s.rivalPool.forEach(h=>{ensureHorse(h);h.rival=true;h.owner=h.owner||NPC_NAMES[ri(0,NPC_NAMES.length-1)]});
  return s
