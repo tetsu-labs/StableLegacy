@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix32
+# Stable Legacy — v0.5.8 hotfix33
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -161,3 +161,25 @@ The chat-packaged Windows/Android builds contain the full generated PNG backgrou
 - 上級者モードでは従来どおり詳細指標を常時表示
 - ツール画面と常設モード切替から即時変更可能
 - UIモードはセーブデータへ保存し、旧セーブでは初心者モードを自動設定
+
+
+## hotfix33 — E2E / Long-run QA
+- Playwright Chromiumによる実ブラウザE2Eを追加
+- 新規ゲーム、全主要タブ遷移、初心者/上級者切替を自動検証
+- Chromiumの永続プロファイルを使い、ブラウザ終了→再起動後のセーブ復元を検証
+- 本セーブ破損時にバックアップから復旧できることを検証
+- 週進行時のautosaveを検証
+- 配合シミュレーター、血統支配率、ローテーションAI、年代記、UIモードの起動スモークを検証
+- 30年バランス監査と100年自動運営を実ブラウザ上で検証
+- GitHub Actionsでpush/PRごとにChromium QAを自動実行
+- CI内で全 `js/*.js` を `node --check` してからE2Eを実行
+
+### QA commands
+```bash
+npm install
+npx playwright install chromium
+npm run qa:e2e
+npm run qa:long
+# or
+npm run qa
+```
