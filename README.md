@@ -1,4 +1,4 @@
-# Stable Legacy — v0.5.8 hotfix33
+# Stable Legacy — v0.5.8 hotfix34
 
 ## 概要
 競走馬育成・繁殖・血統・牧場経営・競り・馬券・海外カジノ・NPC牧場との交渉/買収を統合した長期経営シミュレーション。
@@ -183,3 +183,13 @@ npm run qa:long
 # or
 npm run qa
 ```
+
+
+## hotfix34 — Sales Showcase / Demo Stabilization
+- タイトル画面に「ショーケースを見る」を追加
+- 通常セーブと分離した販売デモ専用状態を生成
+- LEGACY NOVAなど完成済み名馬、世界系統NOVA LINE、Legacy Traits、3代目当主、発展済み牧場を初期表示
+- ホーム→厩舎→レース→繁殖→記録→調略の6見せ場をガイド付きで巡回
+- デモ中はautosave/manual saveを通常セーブへ書き込まない
+- デモ終了後は元の通常セーブから継続可能
+- E2Eにデモ起動・見せ場状態・通常セーブ非破壊テストを追加
