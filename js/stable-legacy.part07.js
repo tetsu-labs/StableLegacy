@@ -25,7 +25,8 @@ function autoRaceWeek(){
 }
 function autoBreedSeason(){if(!(S.month===1&&S.week===1))return;for(const m of S.mares){
  if(S.foalQueue.some(f=>f.mareId===m.id))continue;
- const reserve=Math.max(500000,weeklyOperatingCost()*20),budget=Math.max(250000,Math.min(800000,(S.money-reserve)*.10));
+ const reserve=Math.max(500000,weeklyOperatingCost()*20),budget=Math.min(800000,Math.max(0,(S.money-reserve)*.10));
+ if(budget<=0)continue;
  const affordable=S.stallions.filter(st=>st.fee<=budget);if(!affordable.length)continue;
  const st=affordable.map(st=>({st,p:breedingPreview(m,st),value:breedingPreview(m,st).score-Math.log10(Math.max(1,st.fee))*2.2})).sort((a,b)=>b.value-a.value)[0]?.st;
  if(st)breed(m.id,st.id,true)
@@ -68,13 +69,13 @@ function autoInvest(){
 }
 function autoPlay(weeks=4){return safe(()=>{weeks=clamp(Math.floor(Number(weeks)||0),1,4800);const before=S.money;for(let i=0;i<weeks;i++){
  (S.horses||[]).forEach(h=>h.autoRaceCooldown=Math.max(0,(h.autoRaceCooldown||0)-1));autoReplenish();autoCull();autoBreedSeason();if(S.week===1)autoInvest();const raced=autoRaceWeek();
- const racedId=S.lastRace?.runner?.find(x=>x.user)?.id;
+ const racedId=raced?S.lastRace?.runner?.find(x=>x.user)?.id:null;
  for(const h of [...S.horses]){
    if(h.age<2)continue;
    if(h.injury||h.id===racedId||h.fatigue>=42||h.condition<48){train(h.id,"rest",true);continue}
    if(h.fatigue<=24&&runtimeRandom()<.68){const stats=[["speed",h.speed],["stamina",h.stamina],["power",h.power],["guts",h.guts]].sort((a,b)=>a[1]-b[1]);train(h.id,stats[0][0],true)}
  }
- chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(true);strategyTick();advanceDate();if(S.week===1){refreshMarket();refreshMareMarket()}refreshRaces();S.autoStats.weeks=(S.autoStats.weeks||0)+1
+ chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(true);strategyTick();advanceDate();if(S.week===1){refreshMarket();refreshMareMarket()}refreshRaces();checkCampaignProgress(false);S.autoStats.weeks=(S.autoStats.weeks||0)+1
  }S.autoStats.profit=(S.autoStats.profit||0)+(S.money-before);log(`自動運営 ${weeks}週を完了。収支 ${yen(S.money-before)}。`);renderAll();return{weeks,profit:S.money-before}},"autoPlay")}
 function makeMarketHorse(){let h=mkHorse({age:2,quality:ri(42,76)});const est=Math.round((ability(h)**2*360+r(80000,420000))/10000)*10000;h.startPrice=Math.round(est*r(.72,.92)/10000)*10000;h.currentBid=h.startPrice;h.aiLimit=Math.round(est*r(.92,1.22)/10000)*10000;return h}
 function refreshMarket(force=false){if(force||!S.market||S.market.length<3)S.market=Array.from({length:6},makeMarketHorse)}
