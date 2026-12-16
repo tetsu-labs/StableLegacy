@@ -6,7 +6,7 @@ function autoClassEligible(h,rc){
 }
 function bestAutoEligibleForRace(rc){return [...S.horses].filter(h=>eligible(h,rc)&&autoClassEligible(h,rc)).map(h=>({h,fit:(ability(h)+(rc.dist>=h.distanceMin&&rc.dist<=h.distanceMax?8:-8)+(rc.surface==="芝"?h.turf:h.dirt)/12-h.fatigue/12)})).sort((a,b)=>b.fit-a.fit)[0]?.h||null}
 function autoRaceWeek(){
- const target={"条件戦":46,"OP":64,"G3":70,"G2":76,"G1":82};
+ const target={"条件戦":46,"OP":62,"G3":67,"G2":73,"G1":79};
  const choices=[];
  for(const [idx,rc] of currentRaces.entries()){
   if(isRaceCompleted(idx))continue;
@@ -14,25 +14,27 @@ function autoRaceWeek(){
    if(!eligible(h,rc)||!canHorseSpend(h,2,true)||h.fatigue>25||h.health<80||h.condition<75||(h.autoRaceCooldown||0)>0)continue;
    const classTarget=target[rc.grade]+(rc.grade==="条件戦"?Math.min(3,h.wins||0)*5:0);
    const strength=previewStrength(h,rc),margin=strength-classTarget;
-   if(margin< -4)continue;
-   const progression=rc.grade==="G1"?18:rc.grade==="G3"&&!(h.gradeWins||0)?13:rc.grade==="条件戦"?8:4;
+   if(margin<(rc.grade==="G1"?-10:rc.grade==="G3"?-7:-4))continue;
+   const progression=rc.grade==="G1"?36:rc.grade==="G3"&&!(h.gradeWins||0)?30:rc.grade==="条件戦"?8:4;
    choices.push({h,idx,rc,score:margin+progression+Math.log10(rc.prize)*2});
   }
  }
  choices.sort((a,b)=>b.score-a.score);
  const pick=choices[0];if(!pick)return null;
- const jockeyId=S.money>weeklyOperatingCost()*24?'j4':'j5';
+ const jockeyId=["G1","G2","G3"].includes(pick.rc.grade)&&S.money>weeklyOperatingCost()*24?([...JOCKEYS].sort((a,b)=>(b.skill+(b.style===pick.h.style?10:0)+b.finish*.2)-(a.skill+(a.style===pick.h.style?10:0)+a.finish*.2))[0].id):S.money>weeklyOperatingCost()*24?"j4":"j5";
  const fee=JOCKEYS.find(j=>j.id===jockeyId)?.fee||0;if(S.money<fee)return null;
  const out=enterRace(pick.h.id,pick.idx,jockeyId,true);if(out){pick.h.autoRaceCooldown=2;S.autoStats.races++;if(out.rank===1)S.autoStats.wins++}return out
 }
 function autoBreedSeason(){if(!(S.month===1&&S.week===1))return;for(const m of S.mares){
  if(S.foalQueue.some(f=>f.mareId===m.id))continue;
- const reserve=Math.max(500000,weeklyOperatingCost()*20),budget=Math.min(800000,Math.max(0,(S.money-reserve)*.10));
+ const reserve=Math.max(500000,weeklyOperatingCost()*20),budget=Math.min(S.money>20000000?2500000:800000,Math.max(0,(S.money-reserve)*.10));
  if(budget<=0)continue;
  const affordable=S.stallions.filter(st=>st.fee<=budget);if(!affordable.length)continue;
  const st=affordable.map(st=>({st,p:breedingPreview(m,st),value:breedingPreview(m,st).score-Math.log10(Math.max(1,st.fee))*2.2})).sort((a,b)=>b.value-a.value)[0]?.st;
  if(st)breed(m.id,st.id,true)
 }}
+function geneticPotential(h){const keys=["speed","stamina","power","guts"];return keys.reduce((sum,k)=>sum+(h.genes?.[k]??h[k]??50),0)/keys.length;}
+function trainingPotential(h){return (1.38*(h.trainingCaps?.speed??h.speed)+(h.trainingCaps?.stamina??h.stamina)+.70*(h.trainingCaps?.power??h.power)+.45*(h.trainingCaps?.guts??h.guts))/3.53;}
 function autoReplenish(){
  const reserve=Math.max(350000,weeklyOperatingCost()*14);
  if(S.mares.length<1&&hasStallSpace(1)&&S.money>reserve+250000){
@@ -42,7 +44,7 @@ function autoReplenish(){
  const raceable=S.horses.filter(h=>h.age>=2).length;
  if(raceable>=3||!hasStallSpace(1)||S.money<=reserve+250000)return;
  refreshMarket(true);
- const candidates=[...S.market].map(h=>({h,price:h.currentBid||h.startPrice||0,score:potentialScore(h)})).filter(x=>x.price>0&&x.price<=Math.min(1100000,S.money-reserve)).sort((a,b)=>(b.score/b.price)-(a.score/a.price));
+ const candidates=[...S.market].map(h=>({h,price:h.currentBid||h.startPrice||0,score:trainingPotential(h)})).filter(x=>x.price>0&&x.price<=Math.min(S.money>15000000?3500000:1800000,S.money-reserve)).sort((a,b)=>(b.score-Math.log10(b.price)*3)-(a.score-Math.log10(a.price)*3));
  const pick=candidates[0];if(!pick)return;
  moneyOut(pick.price,"競走馬購入",`${pick.h.name}自動補充`);delete pick.h.startPrice;delete pick.h.currentBid;delete pick.h.aiLimit;S.horses.push(pick.h);S.market=S.market.filter(x=>x.id!==pick.h.id)
 }
@@ -50,10 +52,10 @@ function autoCull(){
  const sellHorse=h=>{const v=Math.max(100000,Math.round((ability(h)**2*700+h.earnings*.03)/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動売却`);archiveHorse(h);S.horses=S.horses.filter(x=>x.id!==h.id)};
  const old=S.horses.filter(h=>h.age>=7).sort((a,b)=>ability(a)-ability(b));for(const h of old){
    if(S.horses.length<=2)break;archiveHorse(h);S.horses=S.horses.filter(x=>x.id!==h.id);
-   if(h.sex==="牝"&&S.mares.length<2){h.retired=true;S.mares.push(h);log(`${h.name}を自動で繁殖牝馬入り。`)}else{const v=Math.max(100000,Math.round((ability(h)**2*700+h.earnings*.03)/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動引退売却`)}
+   if(h.sex==="牝"&&(S.mares.length<2||geneticPotential(h)>Math.min(...S.mares.map(geneticPotential))+2)){h.retired=true;S.mares.push(h);log(`${h.name}を自動で繁殖牝馬入り。`)}else{const v=Math.max(100000,Math.round((ability(h)**2*700+h.earnings*.03)/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動引退売却`)}
  }
- while(S.horses.filter(h=>h.age>=2).length>4){const h=S.horses.filter(h=>h.age>=2).sort((a,b)=>potentialScore(a)-potentialScore(b))[0];if(!h)break;sellHorse(h)}
- while(S.mares.length>2){const m=[...S.mares].sort((a,b)=>potentialScore(a)-potentialScore(b)||b.age-a.age)[0];const v=mareMarketValue(m);moneyIn(v,"繁殖牝馬売却",`${m.name}自動整理`);S.mares=S.mares.filter(x=>x.id!==m.id)}
+ while(S.horses.filter(h=>h.age>=2).length>4){const h=S.horses.filter(h=>h.age>=2).sort((a,b)=>(trainingPotential(a)+Math.min(4,a.wins||0)*3+(a.homebred?4:0))-(trainingPotential(b)+Math.min(4,b.wins||0)*3+(b.homebred?4:0)))[0];if(!h)break;sellHorse(h)}
+ while(S.mares.length>2){const m=[...S.mares].sort((a,b)=>geneticPotential(a)-geneticPotential(b)||b.age-a.age)[0];const v=mareMarketValue(m);moneyIn(v,"繁殖牝馬売却",`${m.name}自動整理`);S.mares=S.mares.filter(x=>x.id!==m.id)}
  if(S.money<weeklyOperatingCost()*10&&S.horses.filter(h=>h.age>=2).length>2){const h=[...S.horses].filter(h=>h.age>=2).sort((a,b)=>potentialScore(a)-potentialScore(b))[0];if(h)sellHorse(h)}
 }
 function autoInvest(){
