@@ -81,11 +81,16 @@ function prepareRaceProgram(idx,hidOrForce=null,force=false){
  const owned=registeredHorses(idx);
  if(!owned.length)return null;
 
- const avg=owned.reduce((s,h)=>s+ability(h),0)/owned.length,q=gradeQuality(rc.grade),band=rc.grade==="条件戦"?7:rc.grade==="OP"?10:16;
- let rivals=(S.rivalPool||[]).filter(x=>eligible(x,rc)&&!owned.some(h=>h.id===x.id)&&ability(x)>=Math.max(q[0]-7,avg-band)&&ability(x)<=Math.min(q[1]+7,avg+band)).slice().sort(()=>runtimeRandom()-.5).slice(0,Math.max(0,12-owned.length));
+ const q=gradeQuality(rc.grade),classLevel=rc.grade==="条件戦"?Math.min(3,Math.min(...owned.map(h=>h.wins||0))):0;
+ const lo=rc.grade==="条件戦"?40+classLevel*5:rc.grade==="OP"?58:rc.grade==="G3"?64:rc.grade==="G2"?70:76;
+ const hi=rc.grade==="条件戦"?lo+12:lo+12;
+ let rivals=(S.rivalPool||[]).filter(x=>eligible(x,rc)&&!owned.some(h=>h.id===x.id)&&ability(x)>=lo&&ability(x)<=hi);
+ for(let i=rivals.length-1;i>0;i--){const j=ri(0,i);[rivals[i],rivals[j]]=[rivals[j],rivals[i]]}
+ rivals=rivals.slice(0,12-owned.length);
  while(rivals.length<12-owned.length){
-   const lo=Math.max(q[0],avg-band),hi=Math.max(lo,Math.min(q[1],avg+band));
-   const nh=mkRival(rc.age.startsWith("3")?3:ri(3,5),ri(Math.min(99,lo+1),Math.min(99,hi+3)));
+   const age=rc.age.startsWith("3")?3:ri(rc.age==="4+"?4:2,5);
+   const nh=mkRival(age,ri(lo,hi));
+   if(rc.age==="3F")nh.sex="牝";
    nh.transientRaceEntry=true;rivals.push(nh);
  }
  const field=[...owned,...rivals].slice(0,12),odds=programOdds(field,rc);
