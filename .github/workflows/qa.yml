@@ -26,3 +26,15 @@ jobs:
         run: npm run qa:e2e
       - name: 30/100-year long-run QA
         run: npm run qa:long
+      - name: Build Windows standalone ZIP
+        run: |
+          mkdir -p dist/StableLegacy
+          cp -r index.html START_STABLE_LEGACY.bat WINDOWS_README.txt assets css js dist/StableLegacy/
+          (cd dist && zip -qr StableLegacy-Windows.zip StableLegacy)
+          unzip -t dist/StableLegacy-Windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StableLegacy-Windows
+          path: dist/StableLegacy/
+          if-no-files-found: error
+          retention-days: 30
