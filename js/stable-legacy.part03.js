@@ -99,7 +99,7 @@ function weeklyCostBreakdown(){
  // Prize money is expressed on a compact indie-game scale, so recurring costs must live on the same scale.
  // A tiny stable can run lean; staff/facility costs step up as the roster grows instead of charging a full crew from day one.
  const trainerCost=total===0?0:t.weekly;
- const grooms=total<=2?5000:Math.ceil((total-2)/4)*12000+5000;
+ const grooms=total===0?0:total<=2?5000:Math.ceil((total-2)/4)*12000+5000;
  const vet=total===0?0:5000+Math.max(0,facilityLevel("clinic")-1)*3000;
  const barnDisc=Math.max(.75,1-(facilityLevel("barn")-1)*.06);
  const feed=Math.round(total*4000*barnDisc);
