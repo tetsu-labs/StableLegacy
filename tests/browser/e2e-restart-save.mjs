@@ -159,6 +159,23 @@ try{
  });
  assert.deepEqual(endings,{clear:true,ids:["bloodline","empire","good","normal","true"],persisted:5});
  console.log("Multiple endings PASS");
+ // A homebred milestone survives retirement/archive pruning and a year-30 deadline.
+ const milestone=await page.evaluate(()=>{
+   const s=window.__stableLegacyTest.getState(),original=structuredClone(s);
+   try{
+     s.campaign={clear:false,clearYear:null,deadlineNotice:false,endings:[]};
+     s.year=30;s.month=12;s.week=4;s.totalG1=4;s.money=30000000;s.fame=100;
+     s.horses=[{homebred:true,g1Wins:1}];s.mares=[];s.stallions=[];s.hallOfFame=[];
+     window.checkCampaignProgress(false);
+     s.horses=[];s.totalG1=5;
+     const result=window.checkCampaignProgress(false);
+     const migrated=window.migrate(structuredClone(s));
+     return {result,clearYear:s.campaign.clearYear,homebred:migrated.campaign.homebredG1};
+   }finally{for(const k of Object.keys(s))delete s[k];Object.assign(s,original);}
+ });
+ assert.deepEqual(milestone,{result:"clear",clearYear:30,homebred:true});
+ console.log("Persistent homebred milestone PASS");
+
 
 
  await ctx.close();
