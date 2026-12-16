@@ -191,7 +191,7 @@ function enterRace(hid,idx,jockeyId=null,quiet=false){
      S.totalEarnings+=earned;
      if(rank===1){
        S.totalWins++;const f=rc.grade==="G1"?25:rc.grade==="G2"?12:rc.grade==="G3"?8:rc.grade==="OP"?3:1;S.fame+=f;
-       if(rc.grade==="G1"){S.totalG1++;S.seasonG1++;gainInfluence(3,`${rc.name}制覇`)}else if(["G2","G3"].includes(rc.grade)){gainInfluence(1,`${rc.grade}勝利`)}
+       if(rc.grade==="G1"){S.totalG1++;S.seasonG1++;if(h.homebred){S.campaign=S.campaign||{};S.campaign.homebredG1=true;}gainInfluence(3,`${rc.name}制覇`)}else if(["G2","G3"].includes(rc.grade)){gainInfluence(1,`${rc.grade}勝利`)}
      }
      if((priorRaces.get(h.id)||0)===0)storyEvent(h,`${rc.name}でデビュー (${rank}着)`);
      if(rank===1&&h.wins===1)storyEvent(h,`${rc.name}で初勝利`);
