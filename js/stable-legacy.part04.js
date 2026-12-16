@@ -8,7 +8,7 @@ function postRaceDiagnosis(h,rc,rank){const a=nextRaceAdvice(h);h.lastDiagnosis=
 function diagnosisHtml(h){const a=nextRaceAdvice(h),d=h.lastDiagnosis;return `<div class="diagnosis ${a.tone}"><div class="diag-head"><b>次走診断：${a.status}</b><span>${a.weeks?`推奨 ${a.weeks}週`:"出走可"}</span></div><div class="small">${a.text}</div>${d?`<div class="small muted">前走後：${d.race} ${d.rank}着 / 疲労${d.fatigue}・健康${d.health}・調子${d.condition}</div>`:""}</div>`}
 
 function campaignProgress(){
- const all=[...(S.horses||[]),...(S.mares||[]),...(S.stallions||[]),...(S.hallOfFame||[])],homebredG1=all.some(h=>h.homebred&&(h.g1Wins||0)>0);
+ const all=[...(S.horses||[]),...(S.mares||[]),...(S.stallions||[]),...(S.hallOfFame||[])],homebredG1=!!S.campaign?.homebredG1||all.some(h=>h.homebred&&(h.g1Wins||0)>0&&(!h.owner||h.owner==="あなたの牧場")&&!h.rival);
  const goals=[{key:"g1",label:"G1通算5勝",value:S.totalG1||0,target:5,ok:(S.totalG1||0)>=5},{key:"homebred",label:"自家生産馬でG1制覇",value:homebredG1?1:0,target:1,ok:homebredG1},{key:"fame",label:"名声100",value:S.fame||0,target:100,ok:(S.fame||0)>=100},{key:"money",label:"資金3,000万円",value:S.money||0,target:30000000,ok:(S.money||0)>=30000000}];
  return{year:S.year,deadline:30,goals,complete:goals.every(g=>g.ok),withinDeadline:S.year<=30};
 }
@@ -50,12 +50,13 @@ function campaignHtml(){
 }
 function checkCampaignProgress(show=true){
  S.campaign=S.campaign||{clear:false,clearYear:null,deadlineNotice:false};const c=campaignProgress();
+ if(c.goals.find(g=>g.key==="homebred")?.ok)S.campaign.homebredG1=true;
  if(!S.campaign.clear&&c.complete&&c.withinDeadline){S.campaign.clear=true;S.campaign.clearYear=S.year;log(`30年キャンペーンを${S.year}年目にクリア！`);if(show){showGameMoment("race","STABLE LEGACY CLEAR",`<b>${S.year}年目で30年キャンペーン達成</b>`,`G1 ${S.totalG1}勝 / 名声${S.fame} / 資金${yen(S.money)}`);playSfx("win")}checkLegacyEndings(false);return"clear"}
  if(!S.campaign.clear&&S.year>30&&!S.campaign.deadlineNotice){S.campaign.deadlineNotice=true;log("30年キャンペーン期限を経過。ゲームは継続できる。");if(show)showGameMoment("notice","30年目を終了","メイン目標は未達成。","このまま継続して達成を目指せます。");checkLegacyEndings(show);return"deadline"}
  checkLegacyEndings(show);return null;
 }
 
-function nextWeek(){safe(()=>{markTutorial("week");chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(false);strategyTick();advanceDate();if(S.week===1)refreshMarket();refreshRaces();checkCampaignProgress(true);autosaveGame("next-week");renderAll()},"nextWeek")}
+function nextWeek(){safe(()=>{markTutorial("week");chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(false);strategyTick();checkCampaignProgress(true);advanceDate();if(S.week===1)refreshMarket();refreshRaces();checkCampaignProgress(true);autosaveGame("next-week");renderAll()},"nextWeek")}
 
 function trainingIntensityFor(id){return S.trainingIntensity?.[id]||"normal"}
 function setTrainingIntensity(id,v){if(!["light","normal","hard"].includes(v))v="normal";S.trainingIntensity=S.trainingIntensity||{};S.trainingIntensity[id]=v;renderStable()}
