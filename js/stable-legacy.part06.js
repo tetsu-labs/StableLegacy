@@ -82,14 +82,19 @@ function prepareRaceProgram(idx,hidOrForce=null,force=false){
  if(!owned.length)return null;
 
  const q=gradeQuality(rc.grade),classLevel=rc.grade==="条件戦"?Math.min(3,Math.min(...owned.map(h=>h.wins||0))):0;
- const lo=rc.grade==="条件戦"?40+classLevel*5:rc.grade==="OP"?58:rc.grade==="G3"?64:rc.grade==="G2"?70:76;
- const hi=rc.grade==="条件戦"?lo+12:lo+12;
+ const lo=rc.grade==="条件戦"?44+classLevel*7:rc.grade==="OP"?68:rc.grade==="G3"?73:rc.grade==="G2"?78:83;
+ const hi=Math.min(99,lo+14);
  let rivals=(S.rivalPool||[]).filter(x=>eligible(x,rc)&&!owned.some(h=>h.id===x.id)&&ability(x)>=lo&&ability(x)<=hi);
  for(let i=rivals.length-1;i>0;i--){const j=ri(0,i);[rivals[i],rivals[j]]=[rivals[j],rivals[i]]}
  rivals=rivals.slice(0,12-owned.length);
  while(rivals.length<12-owned.length){
    const age=rc.age.startsWith("3")?3:ri(rc.age==="4+"?4:2,5);
    const nh=mkRival(age,ri(lo,hi));
+   // Match generated entrants to effective ability rather than unadjusted genetic quality.
+   for(let attempt=0;attempt<8&&(ability(nh)<lo||ability(nh)>hi);attempt++){
+     const delta=ability(nh)<lo?lo-ability(nh):hi-ability(nh);
+     for(const k of ["speed","stamina","power","guts","temper"])nh[k]=clamp(nh[k]+delta,20,99);
+   }
    if(rc.age==="3F")nh.sex="牝";
    nh.transientRaceEntry=true;rivals.push(nh);
  }
