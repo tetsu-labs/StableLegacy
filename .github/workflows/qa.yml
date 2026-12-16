@@ -29,9 +29,11 @@ jobs:
       - name: Build Windows standalone ZIP
         run: |
           mkdir -p dist/StableLegacy
-          cp -r index.html START_STABLE_LEGACY.bat WINDOWS_README.txt assets css js dist/StableLegacy/
+          cp -r index.html START_STABLE_LEGACY.bat WINDOWS_README.txt BETA_TERMS.txt assets css js dist/StableLegacy/
           (cd dist && zip -qr StableLegacy-Windows.zip StableLegacy)
           unzip -t dist/StableLegacy-Windows.zip
+          python3 scripts/check-package.py dist/StableLegacy-Windows.zip
+          node tests/browser/package-smoke.mjs dist/StableLegacy
       - uses: actions/upload-artifact@v4
         with:
           name: StableLegacy-Windows
