@@ -79,7 +79,7 @@ function autoPlay(weeks=4){return safe(()=>{weeks=clamp(Math.floor(Number(weeks)
    if(h.injury||h.id===racedId||h.fatigue>=30||h.condition<75){train(h.id,"rest",true);continue}
    if(h.fatigue<=24){const type=bestTrainingType(h);if(type)train(h.id,type,true);else if(h.condition<85)train(h.id,"rest",true)}
  }
- chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(true);strategyTick();advanceDate();if(S.week===1){refreshMarket();refreshMareMarket()}refreshRaces();checkCampaignProgress(false);S.autoStats.weeks=(S.autoStats.weeks||0)+1
+ chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(true);strategyTick();checkCampaignProgress(false);advanceDate();if(S.week===1){refreshMarket();refreshMareMarket()}refreshRaces();checkCampaignProgress(false);S.autoStats.weeks=(S.autoStats.weeks||0)+1
  }S.autoStats.profit=(S.autoStats.profit||0)+(S.money-before);log(`自動運営 ${weeks}週を完了。収支 ${yen(S.money-before)}。`);renderAll();return{weeks,profit:S.money-before}},"autoPlay")}
 function makeMarketHorse(){let h=mkHorse({age:2,quality:ri(42,76)});const est=Math.round((ability(h)**2*360+r(80000,420000))/10000)*10000;h.startPrice=Math.round(est*r(.72,.92)/10000)*10000;h.currentBid=h.startPrice;h.aiLimit=Math.round(est*r(.92,1.22)/10000)*10000;return h}
 function refreshMarket(force=false){if(force||!S.market||S.market.length<3)S.market=Array.from({length:6},makeMarketHorse)}
