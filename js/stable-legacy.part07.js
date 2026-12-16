@@ -6,18 +6,20 @@ function autoClassEligible(h,rc){
 }
 function bestAutoEligibleForRace(rc){return [...S.horses].filter(h=>eligible(h,rc)&&autoClassEligible(h,rc)).map(h=>({h,fit:(ability(h)+(rc.dist>=h.distanceMin&&rc.dist<=h.distanceMax?8:-8)+(rc.surface==="芝"?h.turf:h.dirt)/12-h.fatigue/12)})).sort((a,b)=>b.fit-a.fit)[0]?.h||null}
 function autoRaceWeek(){
- const difficulty={"条件戦":0,"OP":7,"G3":14,"G2":20,"G1":28};
- const lowCash=S.money<weeklyOperatingCost()*18;
- const choices=currentRaces.map((rc,idx)=>{
-   const h=bestAutoEligibleForRace(rc);if(!h)return null;
-   const gradeGate=rc.grade==="条件戦"?0:rc.grade==="OP"?58:rc.grade==="G3"?64:rc.grade==="G2"?70:76;
-   if(ability(h)<gradeGate||((h.autoRaceCooldown||0)>0))return null;
-   if(lowCash&&!['条件戦','OP'].includes(rc.grade))return null;
-   const a=ability(h),wins=h.wins||0;
-   const progression=rc.grade==="G1"?(a>=82&&wins>=4?34:-18):rc.grade==="G2"?(a>=76&&wins>=3?25:-10):rc.grade==="G3"?(a>=70&&wins>=2?18:-6):rc.grade==="OP"?(a>=62&&wins>=1?10:0):(a>=72&&wins>=2?-12:8);
-   const fit=(rc.dist>=h.distanceMin&&rc.dist<=h.distanceMax?12:-10)+(rc.surface==="芝"?h.turf:h.dirt)/9-h.fatigue/5+h.condition/10-difficulty[rc.grade]+progression;
-   return{rc,idx,h,fit};
- }).filter(x=>x&&x.h.fatigue<46&&x.h.health>=62&&x.h.condition>=55).sort((a,b)=>b.fit-a.fit);
+ const target={"条件戦":46,"OP":64,"G3":70,"G2":76,"G1":82};
+ const choices=[];
+ for(const [idx,rc] of currentRaces.entries()){
+  if(isRaceCompleted(idx))continue;
+  for(const h of S.horses){
+   if(!eligible(h,rc)||!canHorseSpend(h,2,true)||h.fatigue>25||h.health<80||h.condition<75||(h.autoRaceCooldown||0)>0)continue;
+   const classTarget=target[rc.grade]+(rc.grade==="条件戦"?Math.min(3,h.wins||0)*5:0);
+   const strength=previewStrength(h,rc),margin=strength-classTarget;
+   if(margin< -4)continue;
+   const progression=rc.grade==="G1"?18:rc.grade==="G3"&&!(h.gradeWins||0)?13:rc.grade==="条件戦"?8:4;
+   choices.push({h,idx,rc,score:margin+progression+Math.log10(rc.prize)*2});
+  }
+ }
+ choices.sort((a,b)=>b.score-a.score);
  const pick=choices[0];if(!pick)return null;
  const jockeyId=S.money>weeklyOperatingCost()*24?'j4':'j5';
  const fee=JOCKEYS.find(j=>j.id===jockeyId)?.fee||0;if(S.money<fee)return null;
@@ -72,8 +74,8 @@ function autoPlay(weeks=4){return safe(()=>{weeks=clamp(Math.floor(Number(weeks)
  const racedId=raced?S.lastRace?.runner?.find(x=>x.user)?.id:null;
  for(const h of [...S.horses]){
    if(h.age<2)continue;
-   if(h.injury||h.id===racedId||h.fatigue>=42||h.condition<48){train(h.id,"rest",true);continue}
-   if(h.fatigue<=24&&runtimeRandom()<.68){const stats=[["speed",h.speed],["stamina",h.stamina],["power",h.power],["guts",h.guts]].sort((a,b)=>a[1]-b[1]);train(h.id,stats[0][0],true)}
+   if(h.injury||h.id===racedId||h.fatigue>=30||h.condition<75){train(h.id,"rest",true);continue}
+   if(h.fatigue<=24){const type=bestTrainingType(h);if(type)train(h.id,type,true);else if(h.condition<85)train(h.id,"rest",true)}
  }
  chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(true);strategyTick();advanceDate();if(S.week===1){refreshMarket();refreshMareMarket()}refreshRaces();checkCampaignProgress(false);S.autoStats.weeks=(S.autoStats.weeks||0)+1
  }S.autoStats.profit=(S.autoStats.profit||0)+(S.money-before);log(`自動運営 ${weeks}週を完了。収支 ${yen(S.money-before)}。`);renderAll();return{weeks,profit:S.money-before}},"autoPlay")}
