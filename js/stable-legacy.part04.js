@@ -12,15 +12,47 @@ function campaignProgress(){
  const goals=[{key:"g1",label:"G1通算5勝",value:S.totalG1||0,target:5,ok:(S.totalG1||0)>=5},{key:"homebred",label:"自家生産馬でG1制覇",value:homebredG1?1:0,target:1,ok:homebredG1},{key:"fame",label:"名声100",value:S.fame||0,target:100,ok:(S.fame||0)>=100},{key:"money",label:"資金3,000万円",value:S.money||0,target:30000000,ok:(S.money||0)>=30000000}];
  return{year:S.year,deadline:30,goals,complete:goals.every(g=>g.ok),withinDeadline:S.year<=30};
 }
+function endingGoals(){
+ const normal=!!S.campaign?.clear, g1=Number(S.totalG1)||0, cash=Number(S.money)||0;
+ const farms=S.npcFarms||[],owned=farms.filter(f=>f.acquired).length;
+ const line=(S.playerBloodlines||[]).some(l=>l.level>=4);
+ const champion=g1>=30,rich=cash>=300000000,empire=farms.length>0&&owned>farms.length/2;
+ return [{id:"normal",name:"夢の牧場",ok:normal,goal:"30年キャンペーン達成"},
+ {id:"good",name:"名門牧場",ok:champion&&rich,goal:"G1通算30勝・資金3億円"},
+ {id:"bloodline",name:"血統の覇者",ok:line,goal:"LEGACY LINE確立"},
+ {id:"empire",name:"競馬財閥",ok:empire,goal:"NPC牧場の過半数を買収"},
+ {id:"true",name:"STABLE LEGACY",ok:normal&&champion&&rich&&line&&empire,goal:"全エンディング条件達成"}];
+}
+function endingHistory(){
+ S.campaign=S.campaign||{};
+ return S.campaign.endings=Array.isArray(S.campaign.endings)?S.campaign.endings:[];
+}
+function checkLegacyEndings(show=true){
+ const history=endingHistory(), newly=[];
+ for(const e of endingGoals()){
+  if(!e.ok||history.some(x=>x.id===e.id))continue;
+  const record={id:e.id,year:S.year,g1:S.totalG1||0,money:S.money,fame:S.fame||0,generation:S.dynasty?.generation||1};
+  history.push(record);newly.push(e);log("エンディング達成："+e.name);
+ }
+ if(show&&newly.length){const e=newly.at(-1);showGameMoment("race",e.name,"<b>エンディング達成</b>",S.year+"年目 / G1 "+(S.totalG1||0)+"勝 / 資金 "+yen(S.money)+" / 継続プレイ可能");}
+ return newly;
+}
+function endingPanelHtml(){
+ const history=endingHistory();
+ return '<div class="campaign-card"><h3>エンディング記録</h3>'+endingGoals().map(e=>{
+ const r=history.find(x=>x.id===e.id);
+ return '<div class="small">'+(r?'✓ '+r.year+'年目 ':'○ ')+e.name+' — '+e.goal+(r?' / G1 '+r.g1+'勝 / '+yen(r.money):'')+'</div>';
+ }).join("")+'<div class="small">達成後も自由に継続できます。</div></div>';
+}
 function campaignHtml(){
  const c=campaignProgress();
- return `<div class="campaign-card"><div class="top"><div><div class="eyebrow">30 YEAR LEGACY</div><h3>30年キャンペーン</h3></div><span class="tag ${S.campaign?.clear?"good":c.year>30?"bad":""}">${S.campaign?.clear?"CLEAR":`${c.year}/30年`}</span></div><div class="campaign-goals">${c.goals.map(g=>`<div class="${g.ok?"done":""}"><span>${g.ok?"✓":"○"} ${g.label}</span><b>${g.key==="money"?yen(g.value):g.value}</b></div>`).join("")}</div><div class="small">${S.campaign?.clear?`${S.campaign.clearYear}年目にメインクリア。以後も継続可能。`:c.year<=30?"30年以内の達成を目指す。":"30年は経過。継続プレイで未達成目標を追えます。"}</div></div>`;
+ return `<div class="campaign-card"><div class="top"><div><div class="eyebrow">30 YEAR LEGACY</div><h3>30年キャンペーン</h3></div><span class="tag ${S.campaign?.clear?"good":c.year>30?"bad":""}">${S.campaign?.clear?"CLEAR":`${c.year}/30年`}</span></div><div class="campaign-goals">${c.goals.map(g=>`<div class="${g.ok?"done":""}"><span>${g.ok?"✓":"○"} ${g.label}</span><b>${g.key==="money"?yen(g.value):g.value}</b></div>`).join("")}</div><div class="small">${S.campaign?.clear?`${S.campaign.clearYear}年目にメインクリア。以後も継続可能。`:c.year<=30?"30年以内の達成を目指す。":"30年は経過。継続プレイで未達成目標を追えます。"}</div></div>${endingPanelHtml()}`;
 }
 function checkCampaignProgress(show=true){
  S.campaign=S.campaign||{clear:false,clearYear:null,deadlineNotice:false};const c=campaignProgress();
- if(!S.campaign.clear&&c.complete&&c.withinDeadline){S.campaign.clear=true;S.campaign.clearYear=S.year;log(`30年キャンペーンを${S.year}年目にクリア！`);if(show){showGameMoment("race","STABLE LEGACY CLEAR",`<b>${S.year}年目で30年キャンペーン達成</b>`,`G1 ${S.totalG1}勝 / 名声${S.fame} / 資金${yen(S.money)}`);playSfx("win")}return"clear"}
- if(!S.campaign.clear&&S.year>30&&!S.campaign.deadlineNotice){S.campaign.deadlineNotice=true;log("30年キャンペーン期限を経過。ゲームは継続できる。");if(show)showGameMoment("notice","30年目を終了","メイン目標は未達成。","このまま継続して達成を目指せます。");return"deadline"}
- return null;
+ if(!S.campaign.clear&&c.complete&&c.withinDeadline){S.campaign.clear=true;S.campaign.clearYear=S.year;log(`30年キャンペーンを${S.year}年目にクリア！`);if(show){showGameMoment("race","STABLE LEGACY CLEAR",`<b>${S.year}年目で30年キャンペーン達成</b>`,`G1 ${S.totalG1}勝 / 名声${S.fame} / 資金${yen(S.money)}`);playSfx("win")}checkLegacyEndings(false);return"clear"}
+ if(!S.campaign.clear&&S.year>30&&!S.campaign.deadlineNotice){S.campaign.deadlineNotice=true;log("30年キャンペーン期限を経過。ゲームは継続できる。");if(show)showGameMoment("notice","30年目を終了","メイン目標は未達成。","このまま継続して達成を目指せます。");checkLegacyEndings(show);return"deadline"}
+ checkLegacyEndings(show);return null;
 }
 
 function nextWeek(){safe(()=>{markTutorial("week");chargeWeeklyOperatingCost();weeklyRecovery();weeklyHorseEvents(false);strategyTick();advanceDate();if(S.week===1)refreshMarket();refreshRaces();checkCampaignProgress(true);autosaveGame("next-week");renderAll()},"nextWeek")}
