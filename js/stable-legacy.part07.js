@@ -49,10 +49,10 @@ function autoReplenish(){
  moneyOut(pick.price,"競走馬購入",`${pick.h.name}自動補充`);delete pick.h.startPrice;delete pick.h.currentBid;delete pick.h.aiLimit;S.horses.push(pick.h);S.market=S.market.filter(x=>x.id!==pick.h.id)
 }
 function autoCull(){
- const sellHorse=h=>{const v=Math.max(100000,Math.round((ability(h)**2*700+h.earnings*.03)/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動売却`);archiveHorse(h);S.horses=S.horses.filter(x=>x.id!==h.id)};
+ const sellHorse=h=>{const v=Math.max(100000,Math.round((ability(h)**2*320+Math.min(1000000,h.earnings*.015))/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動売却`);archiveHorse(h);S.horses=S.horses.filter(x=>x.id!==h.id)};
  const old=S.horses.filter(h=>h.age>=7).sort((a,b)=>ability(a)-ability(b));for(const h of old){
    if(S.horses.length<=2)break;archiveHorse(h);S.horses=S.horses.filter(x=>x.id!==h.id);
-   if(h.sex==="牝"&&(S.mares.length<2||geneticPotential(h)>Math.min(...S.mares.map(geneticPotential))+2)){h.retired=true;S.mares.push(h);log(`${h.name}を自動で繁殖牝馬入り。`)}else{const v=Math.max(100000,Math.round((ability(h)**2*700+h.earnings*.03)/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動引退売却`)}
+   if(h.sex==="牝"&&(S.mares.length<2||geneticPotential(h)>Math.min(...S.mares.map(geneticPotential))+2)){h.retired=true;S.mares.push(h);log(`${h.name}を自動で繁殖牝馬入り。`)}else{const v=Math.max(100000,Math.round((ability(h)**2*320+Math.min(1000000,h.earnings*.015))/10000)*10000);moneyIn(v,"競走馬売却",`${h.name}自動引退売却`)}
  }
  while(S.horses.filter(h=>h.age>=2).length>4){const h=S.horses.filter(h=>h.age>=2).sort((a,b)=>(trainingPotential(a)+Math.min(4,a.wins||0)*3+(a.homebred?4:0))-(trainingPotential(b)+Math.min(4,b.wins||0)*3+(b.homebred?4:0)))[0];if(!h)break;sellHorse(h)}
  while(S.mares.length>2){const m=[...S.mares].sort((a,b)=>geneticPotential(a)-geneticPotential(b)||b.age-a.age)[0];const v=mareMarketValue(m);moneyIn(v,"繁殖牝馬売却",`${m.name}自動整理`);S.mares=S.mares.filter(x=>x.id!==m.id)}
