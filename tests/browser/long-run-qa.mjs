@@ -53,6 +53,30 @@ try{
  assert.equal(long100.chronicle>0,true);
  assert.equal(long100.dynastyGeneration>=1,true);
 
+ // Seeded strategy audit: independent fresh campaigns, no save modification.
+ const campaigns=await page.evaluate(()=>{
+   const t=window.__stableLegacyTest,prior=t.getState(),rows=[];
+   try{
+     for(let seed=1;seed<=5;seed++){
+       window.resetRuntimeSeed(seed);
+       t.setState(t.defaultState());
+       window.refreshRaces();
+       let firstWin=null,firstG1=null;
+       for(let year=1;year<=30;year++){
+         window.autoPlay(48);
+         const s=t.getState();
+         if(firstWin===null&&s.totalWins>0)firstWin=year;
+         if(firstG1===null&&s.totalG1>0)firstG1=year;
+       }
+       const s=t.getState();
+       rows.push({seed,firstWin,firstG1,clear:!!s.campaign?.clear,money:s.money,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,g1:s.totalG1,horses:s.horses.length,errors:(s.errorLogs||[]).length});
+     }
+     return rows;
+   }finally{t.setState(prior);window.refreshRaces();}
+ });
+ assert.equal(campaigns.length,5);
+ assert.ok(campaigns.every(x=>Number.isFinite(x.money)&&x.errors===0),"seeded audit runtime errors");
+ console.log("SEEDED CAMPAIGN AUDIT",JSON.stringify({campaigns,clearRate:campaigns.filter(x=>x.clear).length/5,g1Rate:campaigns.filter(x=>x.g1>0).length/5,insolvencyRate:campaigns.filter(x=>x.money<0).length/5},null,2));
  assert.equal(pageErrors.length,0,"browser page errors: "+pageErrors.join("\n"));
  console.log("LONG-RUN PASS",JSON.stringify({audit30,long100},null,2));
 }finally{
