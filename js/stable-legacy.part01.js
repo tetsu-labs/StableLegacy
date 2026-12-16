@@ -113,7 +113,8 @@ function mountDevPanel({ getState, getFlags }) {
 
 
 
-const runtimeRng = createRng(0x5A17E202);
+let runtimeRng = createRng(0x5A17E202);
+function resetRuntimeSeed(seed){runtimeRng=createRng(seed>>>0);}
 const runtimeRandom = () => runtimeRng.next();
 
 
