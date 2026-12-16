@@ -142,6 +142,24 @@ try{
  });
  assert.deepEqual(migration,{count:1,wealth:0,strength:95,debt:2000000,history:0,distress:true});
  console.log("Legacy NPC migration PASS");
+ // 10) Ending unlocks are persistent, unique and do not stop the game.
+ const endings=await page.evaluate(()=>{
+   const s=window.__stableLegacyTest.getState(), original=structuredClone(s);
+   try{
+     s.campaign={clear:false,clearYear:null,deadlineNotice:false,endings:[]};
+     s.year=10;s.totalG1=30;s.money=300000000;s.fame=100;
+     s.horses[0].homebred=true;s.horses[0].g1Wins=1;
+     s.playerBloodlines=[{level:4}];
+     s.npcFarms.forEach(f=>f.acquired=true);
+     window.checkCampaignProgress(false);
+     window.checkCampaignProgress(false);
+     const migrated=window.migrate(JSON.parse(JSON.stringify(s)));
+     return {clear:s.campaign.clear,ids:s.campaign.endings.map(e=>e.id).sort(),persisted:migrated.campaign.endings.length};
+   }finally{for(const k of Object.keys(s))delete s[k];Object.assign(s,original);}
+ });
+ assert.deepEqual(endings,{clear:true,ids:["bloodline","empire","good","normal","true"],persisted:5});
+ console.log("Multiple endings PASS");
+
 
  await ctx.close();
 
