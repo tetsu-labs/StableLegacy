@@ -61,15 +61,22 @@ try{
        window.resetRuntimeSeed(seed);
        t.setState(t.defaultState());
        window.refreshRaces();
-       let firstWin=null,firstG1=null;
+       let firstWin=null,firstG1=null,firstGraded=null,peakAbility=0,peakPotential=0,openHorses=0,homebredG1=false;
        for(let year=1;year<=30;year++){
          window.autoPlay(48);
          const s=t.getState();
          if(firstWin===null&&s.totalWins>0)firstWin=year;
          if(firstG1===null&&s.totalG1>0)firstG1=year;
+         const horses=[...s.horses,...s.mares,...s.stallions,...(s.hallOfFame||[])];
+         if(firstGraded===null&&horses.some(h=>(h.gradeWins||0)>0||(h.g1Wins||0)>0))firstGraded=year;
+         peakAbility=Math.max(peakAbility,...s.horses.map(h=>window.ability(h)));
+         peakPotential=Math.max(peakPotential,...s.horses.map(h=>window.trainingPotential(h)));
+         openHorses=Math.max(openHorses,s.horses.filter(h=>(h.wins||0)>=4).length);
+         homebredG1=homebredG1||horses.some(h=>h.homebred&&(h.g1Wins||0)>0);
+
        }
        const s=t.getState();
-       rows.push({seed,firstWin,firstG1,clear:!!s.campaign?.clear,money:s.money,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,g1:s.totalG1,horses:s.horses.length,errors:(s.errorLogs||[]).length});
+       rows.push({seed,firstWin,firstG1,firstGraded,peakAbility,peakPotential,openHorses,homebredG1,clear:!!s.campaign?.clear,money:s.money,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,g1:s.totalG1,horses:s.horses.length,errors:(s.errorLogs||[]).length});
      }
      return rows;
    }finally{t.setState(prior);window.refreshRaces();}
