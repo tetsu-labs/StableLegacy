@@ -55,6 +55,34 @@ try{
  assert.ok(economy.closing<economy.opening&&economy.losses===economy.opening-economy.closing);
  assert.ok(economy.neutralUnchanged&&economy.trust<70&&economy.staff<70&&economy.closingPrice<economy.price&&economy.recovery&&economy.classic);
  console.log("ECONOMIC WAR QA",JSON.stringify(economy));
+ // Joint takeover invariants: votes, genuine capital costs and loss of allied voting support.
+ const joint=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;window.resetRuntimeSeed(444);
+  t.setState(window.buildUnderdogState("diplomat"));const s=t.getState(),[a,b,c]=s.npcFarms;
+  const target=b; s.money=1000000000;s.influence=80;
+  s.underdog.allies=[a.id,c.id];a.relation=80;c.relation=80;
+  const blocked=!window.udStakeAction(target.id,"control");
+  const initial=s.money,quote=window.udStakeQuote(target.id,"buy");
+  const own1=window.udStakeAction(target.id,"buy");
+  const sameWeekBlocked=!window.udStakeAction(target.id,"buy");t.advanceDate();
+  const own2=window.udStakeAction(target.id,"buy");t.advanceDate();
+  const partnerCash=a.wealth,firstJoint=window.udStakeQuote(target.id,"joint",a.id);
+  const joint1=window.udStakeAction(target.id,"joint",a.id);
+  const partnerPaid=partnerCash-a.wealth===firstJoint.price;
+  t.advanceDate();const joint2=window.udStakeAction(target.id,"joint",a.id);
+  t.advanceDate();const joint3=window.udStakeAction(target.id,"joint",c.id);
+  t.advanceDate();const joint4=window.udStakeAction(target.id,"joint",c.id);
+  t.advanceDate();
+  const before=window.udStakeQuote(target.id,"buy");
+  a.relation=0;const after=window.udStakeQuote(target.id,"buy");
+  const blockedDefection=!window.udStakeAction(target.id,"control");
+  a.relation=70;const control=window.udStakeAction(target.id,"control");
+  const acq=s.strategy.acquisitions.find(x=>x.farmId===target.id);
+  return {blocked,own1,own2,sameWeekBlocked,joint1,joint2,joint3,joint4,partnerPaid,initial,quote:quote.price,before:before.votes,after:after.votes,blockedDefection,control,acquired:target.acquired,equity:target.playerEquity,joint:!!acq?.joint};
+ });
+ assert.ok(joint.blocked&&joint.own1&&joint.own2&&joint.sameWeekBlocked&&joint.joint1&&joint.joint2&&joint.joint3&&joint.joint4&&joint.partnerPaid&&joint.blockedDefection&&joint.control&&joint.acquired&&joint.joint);
+ assert.equal(joint.before,60);assert.equal(joint.after,40);assert.equal(joint.equity,20);
+ console.log("JOINT TAKEOVER QA",JSON.stringify(joint));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
