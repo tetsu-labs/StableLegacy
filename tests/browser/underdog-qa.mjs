@@ -12,6 +12,31 @@ try{
  const page=await browser.newPage();const errors=[];page.on("pageerror",e=>errors.push(String(e)));
  await page.goto("http://127.0.0.1:"+port+"/index.html");
  await page.waitForFunction(()=>!!window.__stableLegacyTest&&typeof window.buildUnderdogState==="function");
+ // Strategist invariants: preparation cannot bypass intelligence or waiting.
+ const scheme=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;window.resetRuntimeSeed(123);
+  t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),[a,b]=s.npcFarms;
+  const initial=s.money;
+  const blockedWithoutIntel=!window.udScheme("prepare",a.id,b.id);
+  const first=window.udAction("intel",a.id);
+  const blockedSameWeek=!window.udAction("intel",b.id);
+  t.advanceDate();
+  const second=window.udAction("intel",b.id);
+  t.advanceDate();
+  const prepared=window.udScheme("prepare",a.id,b.id);
+  const blockedEarly=!window.udScheme("execute",a.id,b.id);
+  const pending=window.udPlanInfo(a.id,b.id);
+  for(let i=0;i<3;i++)t.advanceDate();
+  const ready=window.udPlanInfo(a.id,b.id);
+  const executed=window.udScheme("execute",a.id,b.id);
+  const consumed=!window.udPlanInfo(a.id,b.id).p;
+  const attempts=s.underdog.schemeStats.attempts;
+  return {blockedWithoutIntel,first,blockedSameWeek,second,prepared,blockedEarly,pendingMature:pending.mature,readyMature:ready.mature,executed,consumed,attempts,initial,final:s.money};
+ });
+ assert.ok(scheme.blockedWithoutIntel&&scheme.first&&scheme.blockedSameWeek&&scheme.second&&scheme.prepared&&scheme.blockedEarly&&scheme.readyMature&&scheme.executed&&scheme.consumed);
+ assert.equal(scheme.pendingMature,false);assert.equal(scheme.attempts,1);
+ console.log("STRATEGIST QA",JSON.stringify(scheme));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
