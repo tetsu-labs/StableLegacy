@@ -344,7 +344,7 @@ function renderUnderdog(){
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const ready=u.lastAction!==now;
  wrap.innerHTML='<h2>下剋上・勢力外交</h2><p>主人公：'+UNDERDOG_PROFILES[u.profile]+' / 同盟 '+u.allies.length+' / 包囲網 '+(u.coalition||[]).length+' / 疑惑 '+u.suspicion+'</p><p>目標：G1通算5勝・3牧場買収 '+(u.victory?"達成":"未達成")+'</p><div class="small">外交行動は週1回。情報は12週間有効。同盟は月次支援を提供する。</div>';
- const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円（出走しない週）";work.disabled=u.workWeek===now||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderAll();};wrap.append(work);
+ const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円（出走しない週）";work.disabled=!udCanSpend(3)||u.workWeek===now||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
   const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);
@@ -479,6 +479,9 @@ function renderUnderdogWorld(){
  const head=document.createElement("div");head.className="card";
  const h=document.createElement("h2");h.textContent="競馬都市 — 自由行動";head.append(h);
  const status=document.createElement("p");status.textContent="現在地："+p.name+" / 訪問施設 "+w.visited.length+"/"+UD_PLACES.length+" / "+dateText();head.append(status);
+ const life=udLife(),personal=document.createElement("div");personal.className="item";
+ personal.textContent="主人公 行動力 "+(6-life.spent)+"/6 / 疲労 "+life.fatigue+"/100 / 生活費 週1万円 / 累計 "+yen(life.livingTotal);
+ const rest=document.createElement("button");rest.textContent="休息（行動力1・疲労-25）";rest.disabled=life.spent>=6||life.fatigue===0;rest.onclick=()=>udRest();personal.append(rest);head.append(personal);
  const grid=document.createElement("div");grid.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0";
  for(const place of UD_PLACES){
   const b=document.createElement("button");b.className=place.id===w.location?"primary":"";b.style.cssText="min-height:76px;white-space:normal;overflow-wrap:anywhere";
@@ -495,7 +498,7 @@ function renderUnderdogWorld(){
  for(const e of (w.events||[]).slice(-6).reverse()){const line=document.createElement("div");line.className="small";line.textContent=e.text;news.append(line);}head.append(news);
  const desc=document.createElement("p");desc.textContent=p.desc;head.append(desc);
  const open=document.createElement("button");open.textContent=p.name+"の機能を開く";open.onclick=()=>showTab(p.tab);head.append(open);
- if(p.id==="stable"){const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円";work.disabled=S.underdog.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderTop();renderUnderdogWorld();autosaveGame("world-work");};head.append(work);}
+ if(p.id==="stable"){const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円";work.disabled=!udCanSpend(3)||S.underdog.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderTop();renderUnderdogWorld();autosaveGame("world-work");};head.append(work);}
  const next=document.createElement("button");next.textContent="次の週へ";next.onclick=()=>{nextWeek();renderUnderdogWorld();};head.append(next);
  const note=document.createElement("p");note.className="small";note.textContent="施設間移動は無料・時間消費なし。既存の週次制限は各行動に適用されます。";head.append(note);
  el.append(head);
@@ -504,3 +507,36 @@ const __udWorldRenderAll=renderAll;renderAll=function(){__udWorldRenderAll();ren
 const __udWorldShowTab=showTab;showTab=function(name){__udWorldShowTab(name);if(name==="world")renderUnderdogWorld();};
 window.showTab=showTab;window.renderAll=renderAll;uiActions.showTab=showTab;uiActions.renderAll=renderAll;
 Object.assign(window,{udWorld,udTravel,renderUnderdogWorld});
+
+/* Personal time economy: shared weekly action budget, fatigue and household ledger. */
+function udLife(){
+ const u=underdogState();if(!u)return null;
+ const now=strategyWeekIndex();
+ if(!u.life||typeof u.life!=="object")u.life={week:now,spent:0,fatigue:0,lastCharge:-1,livingTotal:0};
+ const l=u.life;
+ if(l.week!==now){l.week=now;l.spent=0;}
+ l.spent=clamp(Number(l.spent)||0,0,6);l.fatigue=clamp(Number(l.fatigue)||0,0,100);
+ l.livingTotal=Math.max(0,Number(l.livingTotal)||0);
+ return l;
+}
+function udCanSpend(cost){const l=udLife();return !l||(l.spent+cost<=6&&l.fatigue+cost*5<=100);}
+function udSpend(cost){const l=udLife();if(l){l.spent+=cost;l.fatigue=clamp(l.fatigue+cost*5,0,100);}}
+function udRest(){
+ const l=udLife();if(!l||l.spent>=6||l.fatigue===0)return false;
+ l.spent++;l.fatigue=Math.max(0,l.fatigue-25);renderAll();autosaveGame("personal-rest");return true;
+}
+function udLivingTick(){
+ const l=udLife(),now=strategyWeekIndex();if(!l||l.lastCharge===now)return false;
+ l.lastCharge=now;const fee=10000;moneyOut(fee,"生活費","主人公の週次生活費");l.livingTotal+=fee;
+ l.fatigue=Math.max(0,l.fatigue-25);return true;
+}
+const __udLifeTick=udTick;udTick=function(){__udLifeTick();udLivingTick();};
+const __udLifeAction=udAction;udAction=function(...args){if(!udCanSpend(1))return false;const ok=__udLifeAction(...args);if(ok){udSpend(1);renderUnderdogWorld();}return ok;};
+const __udLifeScheme=udScheme;udScheme=function(...args){if(!udCanSpend(2))return false;const ok=__udLifeScheme(...args);if(ok){udSpend(2);renderUnderdogWorld();}return ok;};
+const __udLifeStake=udStakeAction;udStakeAction=function(...args){if(!udCanSpend(1))return false;const ok=__udLifeStake(...args);if(ok){udSpend(1);renderUnderdogWorld();}return ok;};
+const __udLifeWork=udWork;udWork=function(){if(!udCanSpend(3))return false;const ok=__udLifeWork();if(ok)udSpend(3);return ok;};
+// Owner supervision costs one point for active training, rest remains available.
+const __udLifeTrain=train;train=function(id,type,...args){if(type!=="rest"&&!udCanSpend(1))return false;const ok=__udLifeTrain(id,type,...args);if(ok&&type!=="rest")udSpend(1);return ok;};
+const __udLifeRace=enterRace;enterRace=function(...args){if(!udCanSpend(2))return false;const ok=__udLifeRace(...args);if(ok)udSpend(2);return ok;};
+Object.assign(window,{udLife,udCanSpend,udRest,udLivingTick,udTick,udAction,udScheme,udStakeAction,udWork,train,enterRace});
+uiActions.train=train;uiActions.enterRace=enterRace;
