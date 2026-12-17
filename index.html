@@ -21,6 +21,8 @@
     <div class="title-tagline">血統 × 育成 × 牧場経営シミュレーション</div>
     <div class="title-menu">
       <button data-action="startNewGameFromTitle"  class="title-btn primary" onclick="startNewGameFromTitle()">はじめから</button>
+      <div style="margin:8px 0"><label for="underdogProfile">下剋上：主人公タイプ</label><select id="underdogProfile"><option value="analyst">軍師</option><option value="diplomat">策士</option><option value="investor">投資家</option><option value="scientist">科学者</option><option value="jockey">騎手</option><option value="manager">経営者</option><option value="demon">悪魔</option></select></div>
+      <button class="title-btn" onclick="startUnderdogGame()">下剋上：資金100万円から挑戦</button>
       <button data-action="startDemoMode" class="title-btn showcase-btn" onclick="startDemoMode()">ショーケースを見る</button>
       <button data-action="continueFromTitle"  class="title-btn" onclick="continueFromTitle()">つづきから</button>
       <button data-action="continueFromTitle"  class="title-btn" onclick="continueFromTitle()">ロード</button>
