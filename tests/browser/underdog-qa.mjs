@@ -188,23 +188,23 @@ try{
   const opening=s.money,employerCash=a.wealth;
   a.wealth=0;const unpaidBlocked=!window.udWork()&&window.udLife().spent===1&&s.money===opening;a.wealth=employerCash;
   const shift=window.udWork(),duplicate=!window.udWork(),pay=s.money-opening,debit=employerCash-a.wealth,ap=window.udLife().spent;
-  t.advanceDate();window.udTravel("office");
+  window.udLivingTick();t.advanceDate();window.udTravel("office");
   const premature=!window.udCareerAction("promote");
   let allShifts=true;
-  for(let j=1;j<4;j++){window.udTravel("stable");allShifts=window.udWork()&&allShifts;t.advanceDate();}
+  for(let j=1;j<4;j++){window.udTravel("stable");allShifts=window.udWork()&&allShifts;window.udLivingTick();t.advanceDate();}
   window.udTravel("office");const promoted=window.udCareerAction("promote"),trainerPay=window.udCareerInfo().pay;
-  const saved=JSON.parse(JSON.stringify(s));t.advanceDate();
+  const saved=JSON.parse(JSON.stringify(s));window.udLivingTick();t.advanceDate();
   const transferBlocked=!window.udCareerAction("apply",b.id);
   window.udPerson(boss(b.id)).trust=25;
   const transfer=window.udCareerAction("apply",b.id);
   const transferred=window.udCareer().employer===b.id&&window.udCareer().rank===1&&window.udCareer().tenure===0&&window.udCareer().experience===4;
-  t.advanceDate();const quit=window.udCareerAction("quit")&&window.udCareer().rank===0&&window.udCareer().experience===4;
+  window.udLivingTick();t.advanceDate();const quit=window.udCareerAction("quit")&&window.udCareer().rank===0&&window.udCareer().experience===4;
   t.setState(saved);s=t.getState();[a,b]=s.npcFarms;
   const restored=window.udCareer().rank===2&&window.udCareer().tenure===4&&window.udCareer().employer===a.id;
-  for(let j=4;j<12;j++){window.udTravel("stable");allShifts=window.udWork()&&allShifts;t.advanceDate();}
+  for(let j=4;j<12;j++){window.udTravel("stable");allShifts=window.udWork()&&allShifts;window.udLivingTick();t.advanceDate();}
   window.udTravel("office");const executive=window.udCareerAction("promote"),executivePay=window.udCareerInfo().pay;
   const prematureIndependence=!window.udCareerAction("independent");
-  for(let j=12;j<20;j++){window.udTravel("office");allShifts=window.udWork()&&allShifts;t.advanceDate();}
+  for(let j=12;j<20;j++){window.udTravel("office");allShifts=window.udWork()&&allShifts;window.udLivingTick();t.advanceDate();}
   s.money=1999999;const insufficientCapital=!window.udCareerAction("independent");
   s.money=2000000;const independent=window.udCareerAction("independent");
   const capital=s.money,experience=window.udCareer().experience,running=window.udCareerInfo().name;
