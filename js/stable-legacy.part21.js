@@ -430,6 +430,33 @@ function udAgents(){
  }
  return w.agents;
 }
+// Personal relationships are distinct from corporate diplomacy.
+function udPerson(a){
+ if(!a)return null;
+ if(!a.social||typeof a.social!=="object")a.social={trust:0,loyalty:65,interest:a.role===0?"経営権":a.role===1?"競走実績":"報酬",met:0,lastTalk:-1,contact:false};
+ const p=a.social;p.trust=clamp(Number(p.trust)||0,-100,100);p.loyalty=clamp(Number(p.loyalty)||0,0,100);
+ return p;
+}
+function udTalk(id,type){
+ const w=udWorld(),a=udAgents().find(x=>x.id===id),now=strategyWeekIndex();
+ if(!w||!a||a.location!==w.location||!udCanSpend(1))return false;
+ const p=udPerson(a),f=farmById(a.farmId);if(!f||p.lastTalk===now)return false;
+ const cost=type==="meet"?0:type==="consult"?10000:type==="offer"?30000:NaN;
+ if(!Number.isFinite(cost)||S.money<cost)return false;
+ if(type==="consult"&&p.trust<15)return false;
+ if(type==="offer"&&(p.trust<35||p.loyalty>55||p.contact))return false;
+ p.lastTalk=now;p.met++;udSpend(1);if(cost)moneyOut(cost,"人脈形成",a.name);
+ if(type==="meet"){p.trust=clamp(p.trust+5+Math.floor((100-a.caution)/20),-100,100);udLog(a.name+"と面会。");}
+ if(type==="consult"){p.trust=clamp(p.trust+4,-100,100);const u=underdogState();u.intel[f.id]={until:now+12,weakness:f.wealth<(f.debt||0)*2?"債務":f.strength>85?"高コスト":"人材依存",strength:f.strength,psychology:udPsychology(f)};udLog(a.name+"から経営情報を取得。");}
+ if(type==="offer"){p.contact=true;p.trust=clamp(p.trust+8,-100,100);udLog(a.name+"が協力者になった。");}
+ renderAll();autosaveGame("person-talk");return true;
+}
+function udSocialTick(a,f){
+ const p=udPerson(a),e=udEconomy(f);
+ const change=e.staff<45?-2:e.staff>80?1:0;
+ p.loyalty=clamp(p.loyalty+change-(a.ambition>75&&e.trust<40?1:0),0,100);
+ if(p.contact&&p.trust<20){p.contact=false;udLog(a.name+"との協力関係が終了。");}
+}
 function udAgentTick(){
  const w=udWorld();if(!w)return false;
  const now=strategyWeekIndex();if(w.agentWeek===now)return false;w.agentWeek=now;
@@ -459,7 +486,7 @@ function udAgentTick(){
   }
   // Calendar rotation ensures agents can explore alternatives, without perturbing race RNG.
   const choice=options.map((o,i)=>({...o,utility:o.score+((now*17+i*23+a.ambition)%37)})).sort((b,d)=>d.utility-b.utility)[0];
-  a.location=choice.place;a.action=choice.label;choice.run();event(a,a.name+"："+a.action);
+  a.location=choice.place;a.action=choice.label;choice.run();event(a,a.name+"："+a.action);udSocialTick(a,f);
  }
  w.events=w.events.slice(-60);return true;
 }
@@ -491,7 +518,14 @@ function renderUnderdogWorld(){
  const people=udAgents().filter(a=>a.location===p.id);
  const roster=document.createElement("div");roster.className="item";
  const title=document.createElement("h3");title.textContent="現在の滞在者 "+people.length+"人";roster.append(title);
- for(const a of people){const line=document.createElement("div");line.className="small";line.textContent=a.name+" / "+a.action;roster.append(line);}
+ for(const a of people){
+ const p=udPerson(a),line=document.createElement("div");line.className="item";
+ const info=document.createElement("div");info.textContent=a.name+" / "+a.action+" / 信頼 "+p.trust+(p.contact?" / 協力者":"");line.append(info);
+ if(p.met>0){const details=document.createElement("small");details.textContent="関心："+p.interest+" / 忠誠 "+(p.trust>=15?p.loyalty:"未調査")+" / 野心 "+(p.trust>=15?a.ambition:"未調査");line.append(details);}
+ for(const [type,label,locked] of [["meet","面会",false],["consult","情報相談 1万円",p.trust<15],["offer","協力依頼 3万円",p.trust<35||p.loyalty>55||p.contact]]){
+ const b=document.createElement("button");b.textContent=label;b.disabled=locked||p.lastTalk===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udTalk(a.id,type);line.append(b);}
+ roster.append(line);
+ }
  if(!people.length){const line=document.createElement("div");line.textContent="滞在者なし";roster.append(line);}
  head.append(roster);
  const news=document.createElement("div");news.className="item";const nh=document.createElement("h3");nh.textContent="都市の動き";news.append(nh);
@@ -540,3 +574,5 @@ const __udLifeTrain=train;train=function(id,type,...args){if(type!=="rest"&&!udC
 const __udLifeRace=enterRace;enterRace=function(...args){if(!udCanSpend(2))return false;const ok=__udLifeRace(...args);if(ok)udSpend(2);return ok;};
 Object.assign(window,{udLife,udCanSpend,udRest,udLivingTick,udTick,udAction,udScheme,udStakeAction,udWork,train,enterRace});
 uiActions.train=train;uiActions.enterRace=enterRace;
+
+Object.assign(window,{udPerson,udTalk});
