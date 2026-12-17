@@ -395,3 +395,56 @@ window.udWork=udWork;
 const __udRenderStrategy=renderStrategy;renderStrategy=function(){__udRenderStrategy();renderUnderdog();};
 Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation,udScheme,udPlanInfo,udEconomicMonth,udEconomy,udChange,acquisitionPrice,udStakeQuote,udStakeAction});
 if(window.__stableLegacyTest)window.__stableLegacyTest.acquisitionPrice=acquisitionPrice;
+
+
+/* Facility-based sandbox: optional navigation layer, no heavy assets. */
+const UD_PLACES=[
+ {id:"track",name:"競馬場",tab:"race",x:0,y:0,desc:"出走・観戦・競走分析"},
+ {id:"auction",name:"競り市場",tab:"market",x:1,y:0,desc:"競走馬・繁殖牝馬の取引"},
+ {id:"ranch",name:"牧場",tab:"breed",x:2,y:0,desc:"配合・血統研究"},
+ {id:"broker",name:"情報屋",tab:"strategy",x:0,y:1,desc:"調査・心理分析・策略"},
+ {id:"home",name:"自宅",tab:"home",x:1,y:1,desc:"経営状況・計画"},
+ {id:"office",name:"企業本社",tab:"strategy",x:2,y:1,desc:"同盟・株式取得・経営権"},
+ {id:"stable",name:"厩舎",tab:"stable",x:0,y:2,desc:"調教・厩舎受託業務"},
+ {id:"bank",name:"金融街",tab:"finance",x:1,y:2,desc:"収支・資金管理"},
+ {id:"archive",name:"競馬資料館",tab:"record",x:2,y:2,desc:"競走成績・血統史"}
+];
+function udWorld(){
+ const u=underdogState();if(!u)return null;
+ if(!u.world||typeof u.world!=="object")u.world={location:"home",visits:0,visited:["home"]};
+ const w=u.world;
+ if(!UD_PLACES.some(p=>p.id===w.location))w.location="home";
+ if(!Array.isArray(w.visited))w.visited=["home"];
+ w.visits=Math.max(0,Number(w.visits)||0);
+ return w;
+}
+function udTravel(id){
+ const w=udWorld(),p=UD_PLACES.find(p=>p.id===id);if(!w||!p)return false;
+ if(w.location!==id){w.location=id;w.visits++;if(!w.visited.includes(id))w.visited.push(id);}
+ renderUnderdogWorld();autosaveGame("world-travel");return true;
+}
+function renderUnderdogWorld(){
+ const el=document.getElementById("tab-world");if(!el)return;
+ const w=udWorld();el.replaceChildren();
+ if(!w){el.textContent="自由行動マップは下剋上モード専用です。";return;}
+ const p=UD_PLACES.find(p=>p.id===w.location);
+ const head=document.createElement("div");head.className="card";
+ const h=document.createElement("h2");h.textContent="競馬都市 — 自由行動";head.append(h);
+ const status=document.createElement("p");status.textContent="現在地："+p.name+" / 訪問施設 "+w.visited.length+"/"+UD_PLACES.length+" / "+dateText();head.append(status);
+ const grid=document.createElement("div");grid.style.cssText="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0";
+ for(const place of UD_PLACES){
+  const b=document.createElement("button");b.className=place.id===w.location?"primary":"";b.style.cssText="min-height:76px;white-space:normal;overflow-wrap:anywhere";
+  b.textContent=place.name+(place.id===w.location?"（現在地）":"");b.onclick=()=>udTravel(place.id);grid.append(b);
+ }
+ head.append(grid);
+ const desc=document.createElement("p");desc.textContent=p.desc;head.append(desc);
+ const open=document.createElement("button");open.textContent=p.name+"の機能を開く";open.onclick=()=>showTab(p.tab);head.append(open);
+ if(p.id==="stable"){const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円";work.disabled=S.underdog.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderTop();renderUnderdogWorld();autosaveGame("world-work");};head.append(work);}
+ const next=document.createElement("button");next.textContent="次の週へ";next.onclick=()=>{nextWeek();renderUnderdogWorld();};head.append(next);
+ const note=document.createElement("p");note.className="small";note.textContent="施設間移動は無料・時間消費なし。既存の週次制限は各行動に適用されます。";head.append(note);
+ el.append(head);
+}
+const __udWorldRenderAll=renderAll;renderAll=function(){__udWorldRenderAll();renderUnderdogWorld();};
+const __udWorldShowTab=showTab;showTab=function(name){__udWorldShowTab(name);if(name==="world")renderUnderdogWorld();};
+window.showTab=showTab;window.renderAll=renderAll;uiActions.showTab=showTab;uiActions.renderAll=renderAll;
+Object.assign(window,{udWorld,udTravel,renderUnderdogWorld});
