@@ -37,6 +37,24 @@ try{
  assert.ok(scheme.blockedWithoutIntel&&scheme.first&&scheme.blockedSameWeek&&scheme.second&&scheme.prepared&&scheme.blockedEarly&&scheme.readyMature&&scheme.executed&&scheme.consumed);
  assert.equal(scheme.pendingMature,false);assert.equal(scheme.attempts,1);
  console.log("STRATEGIST QA",JSON.stringify(scheme));
+ // Economic rivalry must affect cash, human capital and valuation without touching neutral firms.
+ const economy=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;window.resetRuntimeSeed(321);
+  t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),[a,b,c]=s.npcFarms;
+  const opening=a.wealth,neutral=c.wealth,price=window.acquisitionPrice(a);
+  window.udChange(a.id,b.id,-80);
+  for(let i=0;i<12;i++)window.udEconomicMonth(s.npcFarms);
+  const e=window.udEconomy(a);
+  const result={opening,closing:a.wealth,neutralUnchanged:c.wealth===neutral,losses:e.losses,trust:e.trust,staff:e.staff,price,closingPrice:window.acquisitionPrice(a)};
+  window.udChange(a.id,b.id,100);window.udEconomicMonth(s.npcFarms);
+  result.recovery=window.udEconomy(a).trust>result.trust;
+  t.setState(t.defaultState());result.classic=window.udEconomy(t.getState().npcFarms[0])===null;
+  return result;
+ });
+ assert.ok(economy.closing<economy.opening&&economy.losses===economy.opening-economy.closing);
+ assert.ok(economy.neutralUnchanged&&economy.trust<70&&economy.staff<70&&economy.closingPrice<economy.price&&economy.recovery&&economy.classic);
+ console.log("ECONOMIC WAR QA",JSON.stringify(economy));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
