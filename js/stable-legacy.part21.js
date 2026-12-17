@@ -226,6 +226,7 @@ function renderUnderdog(){
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const ready=u.lastAction!==now;
  wrap.innerHTML='<h2>下剋上・勢力外交</h2><p>主人公：'+UNDERDOG_PROFILES[u.profile]+' / 同盟 '+u.allies.length+' / 包囲網 '+(u.coalition||[]).length+' / 疑惑 '+u.suspicion+'</p><p>目標：G1通算5勝・3牧場買収 '+(u.victory?"達成":"未達成")+'</p><div class="small">外交行動は週1回。情報は12週間有効。同盟は月次支援を提供する。</div>';
+ const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円（出走しない週）";work.disabled=u.workWeek===now||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
   const intel=u.intel[f.id];if(intel&&intel.until>=now){const detail=document.createElement("small");detail.textContent="調査："+intel.weakness+" / 競走力 "+intel.strength;row.append(detail);}
@@ -236,6 +237,26 @@ function renderUnderdog(){
  }
  const h=document.createElement("div");h.innerHTML="<h3>勢力間関係</h3>"+S.npcFarms.flatMap((a,i)=>S.npcFarms.slice(i+1).map(b=>'<div class="small">'+esc(a.name)+' / '+esc(b.name)+'：'+udRelation(a.id,b.id)+'</div>')).join("")+"<h3>最近の情勢</h3>"+u.history.slice(-8).reverse().map(x=>'<div class="small">'+esc(x.text)+'</div>').join("");wrap.append(h);el.prepend(wrap);
 }
+// Paid stable work is an alternative to racing, not a free subsidy.
+function udWork(){
+ const u=underdogState(),now=strategyWeekIndex();if(!u||u.workWeek===now)return false;
+ if((S.horses||[]).some(h=>horseActionState(h).raced))return false;
+ u.workWeek=now;moneyIn(75000,"厩舎受託業務","週次の厩舎業務");return true;
+}
 const __udStrategyTick=strategyTick;strategyTick=function(){__udStrategyTick();udTick();};
+const __udAutoReplenish=autoReplenish;
+autoReplenish=function(){
+ if(underdogState()&&S.money<Math.max(4000000,weeklyOperatingCost()*52))return;
+ return __udAutoReplenish();
+};
+const __udEligible=eligible;eligible=function(h,rc){if(underdogState()&&!h.rival&&S.underdog.workWeek===strategyWeekIndex())return false;return __udEligible(h,rc);};
+const __udAutoRaceWeek=autoRaceWeek;
+autoRaceWeek=function(){
+ const u=underdogState();if(!u)return __udAutoRaceWeek();
+ const out=__udAutoRaceWeek();
+ if(!out&&S.money<3000000)udWork();
+ return out;
+};
+window.udWork=udWork;
 const __udRenderStrategy=renderStrategy;renderStrategy=function(){__udRenderStrategy();renderUnderdog();};
 Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation});
