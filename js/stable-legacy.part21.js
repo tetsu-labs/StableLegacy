@@ -418,6 +418,54 @@ function udWorld(){
  w.visits=Math.max(0,Number(w.visits)||0);
  return w;
 }
+/* Weekly utility AI: individual agents act for their employer, with bounded real effects. */
+const UD_NPC_ROLES=["経営者","調教師","営業担当"];
+function udAgents(){
+ const w=udWorld();if(!w)return [];
+ if(!Array.isArray(w.agents))w.agents=[];
+ for(const f of S.npcFarms)for(let i=0;i<UD_NPC_ROLES.length;i++){
+  const id=f.id+":"+i;if(w.agents.some(a=>a.id===id))continue;
+  const seed=Array.from(id).reduce((n,ch)=>(n*31+ch.charCodeAt(0))>>>0,7);
+  w.agents.push({id,farmId:f.id,name:f.name+" "+UD_NPC_ROLES[i],role:i,ambition:35+seed%61,caution:30+(seed>>>8)%66,location:"home",action:"待機",lastWeek:-1,actions:0});
+ }
+ return w.agents;
+}
+function udAgentTick(){
+ const w=udWorld();if(!w)return false;
+ const now=strategyWeekIndex();if(w.agentWeek===now)return false;w.agentWeek=now;
+ if(!Array.isArray(w.events))w.events=[];
+ const event=(a,s)=>{w.events.push({week:now,agent:a.id,text:s});};
+ const farms=S.npcFarms;
+ for(const a of udAgents()){
+  const f=farmById(a.farmId);if(!f||a.lastWeek===now)continue;
+  a.lastWeek=now;a.actions++;
+  const cash=Math.max(0,Number(f.wealth)||0),reserve=Math.max(1000000,Math.round(cash*.10));
+  const rivals=farms.filter(b=>b!==f&&!b.acquired);
+  const rival=rivals.slice().sort((b,d)=>udRelation(f.id,b.id)-udRelation(f.id,d.id)||String(b.id).localeCompare(String(d.id)))[0];
+  const partner=rivals.slice().sort((b,d)=>udRelation(f.id,d.id)-udRelation(f.id,b.id)||String(b.id).localeCompare(String(d.id)))[0];
+  const options=[{place:"home",label:"休息",score:15,run:()=>{}}];
+  if(a.role===0){
+   options.push({place:"bank",label:"財務見直し",score:cash<5000000?100:22+a.caution*.2,run:()=>{const e=udEconomy(f);e.trust=clamp(e.trust+1,0,100);}});
+   if(partner)options.push({place:"office",label:"提携交渉",score:35+a.caution*.3+Math.max(0,udRelation(f.id,partner.id))*.15,run:()=>udChange(f.id,partner.id,2)});
+   if(rival&&!f.acquired)options.push({place:"broker",label:"競合調査",score:25+a.ambition*.4+Math.max(0,-udRelation(f.id,rival.id))*.25,run:()=>{if(cash-reserve>=40000){f.wealth-=40000;udChange(f.id,rival.id,-2);}}});
+  }else if(a.role===1){
+   options.push({place:"stable",label:"調教計画",score:45+(95-f.strength)*.6,run:()=>{if(cash-reserve>=50000){f.wealth-=50000;const e=udEconomy(f);e.staff=clamp(e.staff+1,0,100);}}});
+   options.push({place:"track",label:"競走分析",score:40+a.ambition*.25,run:()=>{}});
+   options.push({place:"ranch",label:"血統研究",score:30+a.caution*.3,run:()=>{}});
+  }else{
+   if(partner)options.push({place:"office",label:"取引交渉",score:40+a.caution*.2+Math.max(0,udRelation(f.id,partner.id))*.2,run:()=>udChange(f.id,partner.id,1)});
+   options.push({place:"auction",label:"市場調査",score:42+a.ambition*.25,run:()=>{}});
+   options.push({place:"archive",label:"業界情報収集",score:35+a.caution*.3,run:()=>{}});
+  }
+  // Calendar rotation ensures agents can explore alternatives, without perturbing race RNG.
+  const choice=options.map((o,i)=>({...o,utility:o.score+((now*17+i*23+a.ambition)%37)})).sort((b,d)=>d.utility-b.utility)[0];
+  a.location=choice.place;a.action=choice.label;choice.run();event(a,a.name+"："+a.action);
+ }
+ w.events=w.events.slice(-60);return true;
+}
+const __udAgentTick=udTick;udTick=function(){__udAgentTick();udAgentTick();};
+window.udTick=udTick;
+Object.assign(window,{udAgents,udAgentTick});
 function udTravel(id){
  const w=udWorld(),p=UD_PLACES.find(p=>p.id===id);if(!w||!p)return false;
  if(w.location!==id){w.location=id;w.visits++;if(!w.visited.includes(id))w.visited.push(id);}
@@ -437,6 +485,14 @@ function renderUnderdogWorld(){
   b.textContent=place.name+(place.id===w.location?"（現在地）":"");b.onclick=()=>udTravel(place.id);grid.append(b);
  }
  head.append(grid);
+ const people=udAgents().filter(a=>a.location===p.id);
+ const roster=document.createElement("div");roster.className="item";
+ const title=document.createElement("h3");title.textContent="現在の滞在者 "+people.length+"人";roster.append(title);
+ for(const a of people){const line=document.createElement("div");line.className="small";line.textContent=a.name+" / "+a.action;roster.append(line);}
+ if(!people.length){const line=document.createElement("div");line.textContent="滞在者なし";roster.append(line);}
+ head.append(roster);
+ const news=document.createElement("div");news.className="item";const nh=document.createElement("h3");nh.textContent="都市の動き";news.append(nh);
+ for(const e of (w.events||[]).slice(-6).reverse()){const line=document.createElement("div");line.className="small";line.textContent=e.text;news.append(line);}head.append(news);
  const desc=document.createElement("p");desc.textContent=p.desc;head.append(desc);
  const open=document.createElement("button");open.textContent=p.name+"の機能を開く";open.onclick=()=>showTab(p.tab);head.append(open);
  if(p.id==="stable"){const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円";work.disabled=S.underdog.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderTop();renderUnderdogWorld();autosaveGame("world-work");};head.append(work);}
