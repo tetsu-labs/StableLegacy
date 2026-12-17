@@ -149,6 +149,29 @@ try{
  assert.ok(life.work&&life.workAgain&&life.intel&&life.rest&&!life.restAgain&&!life.capped&&life.charged&&life.duplicate&&life.reset&&life.persisted&&life.classic);
  assert.equal(life.spent,5);assert.equal(life.fatigue,20);assert.equal(life.fee,10000);assert.equal(life.total,10000);
  console.log("PERSONAL TIME QA",JSON.stringify(life));
+ // Personal contacts require co-location, time, trust and limited employer loyalty.
+ const social=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),a=window.udAgents()[0],p=window.udPerson(a);
+  window.udTravel("track");a.location="home";
+  const remoteBlocked=!window.udTalk(a.id,"meet");
+  window.udTravel("home");
+  const earlyConsult=!window.udTalk(a.id,"consult"),earlyOffer=!window.udTalk(a.id,"offer");
+  const opening=s.money,met=window.udTalk(a.id,"meet"),duplicate=!window.udTalk(a.id,"meet");
+  const firstTrust=p.trust,ap=window.udLife().spent;
+  for(let i=0;i<7;i++){t.advanceDate();a.location="home";window.udTalk(a.id,"meet");}
+  t.advanceDate();a.location="home";const consulted=window.udTalk(a.id,"consult"),intel=!!s.underdog.intel[a.farmId];
+  t.advanceDate();a.location="home";const loyalBlocked=!window.udTalk(a.id,"offer");
+  p.loyalty=40;const offer=window.udTalk(a.id,"offer"),contact=p.contact;
+  const cost=opening-s.money;
+  const saved=JSON.parse(JSON.stringify(s));t.setState(saved);
+  const restored=window.udPerson(window.udAgents().find(x=>x.id===a.id)).contact;
+  t.setState(t.defaultState());const classic=!window.udTalk(a.id,"meet");
+  return {remoteBlocked,earlyConsult,earlyOffer,met,duplicate,firstTrust,ap,consulted,intel,loyalBlocked,offer,contact,cost,restored,classic};
+ });
+ assert.ok(social.remoteBlocked&&social.earlyConsult&&social.earlyOffer&&social.met&&social.duplicate&&social.consulted&&social.intel&&social.loyalBlocked&&social.offer&&social.contact&&social.restored&&social.classic);
+ assert.equal(social.ap,1);assert.equal(social.cost,40000);assert.ok(social.firstTrust>=5);
+ console.log("PERSONAL RELATIONS QA",JSON.stringify(social));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
