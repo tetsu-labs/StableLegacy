@@ -175,6 +175,7 @@ function underdogState(){
  u.allies=Array.isArray(u.allies)?u.allies:[];u.history=Array.isArray(u.history)?u.history.slice(-60):[];
  u.lastAction=Number.isFinite(u.lastAction)?u.lastAction:-1;u.lastTick=Number.isFinite(u.lastTick)?u.lastTick:-1;
  u.suspicion=clamp(Number(u.suspicion)||0,0,100);
+ u.economy=u.economy&&typeof u.economy==="object"?u.economy:{};
  u.plans=u.plans&&typeof u.plans==="object"?u.plans:{};u.schemeStats=u.schemeStats||{attempts:0,success:0};
  return u;
 }
@@ -249,6 +250,37 @@ function udAction(type,id,target=null){
  if(type==="split"){const chance=clamp(.35+(S.influence||0)/250+(u.profile==="diplomat"?.15:0)-f.reputation/400,.1,.8);if(runtimeRandom()<chance){udChange(id,target,-30);changeRelation(f,-8,"調略疑惑");udLog(f.name+"と"+other.name+"の関係が悪化");}else{changeRelation(f,-22,"調略失敗");u.suspicion=clamp(u.suspicion+18,0,100);udLog(f.name+"に調略が発覚");}}
  renderAll();return true;
 }
+// Rival firms have actual economic exposure to hostile bilateral relationships.
+function udEconomy(f){
+ const u=underdogState();if(!u||!f)return null;
+ const e=u.economy[f.id]||(u.economy[f.id]={trust:70,staff:70,losses:0,lastLoss:0,contracts:0});
+ return e;
+}
+function udEconomicMonth(farms){
+ const u=underdogState();if(!u)return;
+ for(const f of farms){
+  const e=udEconomy(f);e.lastLoss=0;
+  const enemies=farms.filter(b=>b!==f&&udRelation(f.id,b.id)<=-35);
+  const partners=farms.filter(b=>b!==f&&udRelation(f.id,b.id)>=40);
+  const severity=enemies.reduce((n,b)=>n+Math.max(0,-udRelation(f.id,b.id)-30),0);
+  e.contracts=partners.length;
+  if(severity>0){
+   const loss=Math.min(Math.max(0,f.wealth-1000000),Math.round(f.wealth*Math.min(.025,severity*.00009)));
+   f.wealth-=loss;e.losses+=loss;e.lastLoss=loss;
+   e.trust=clamp(e.trust-Math.min(8,Math.ceil(severity/25)),0,100);
+   e.staff=clamp(e.staff-Math.min(4,Math.ceil(severity/50)),0,100);
+   if(e.staff<40&&runtimeRandom()<.25){f.strength=Math.max(45,f.strength-1);udLog(f.name+"で人材流出。競走力が低下。");}
+   if(loss>0)udLog(f.name+"：対立による契約損失 "+yen(loss));
+  }else{e.trust=clamp(e.trust+2+partners.length,0,100);e.staff=clamp(e.staff+1,0,100);}
+ }
+}
+const __udAcquisitionPrice=acquisitionPrice;
+acquisitionPrice=function(f){
+ const base=__udAcquisitionPrice(f),u=underdogState();if(!u||!f||f.acquired)return base;
+ const e=udEconomy(f);
+ const discount=clamp((70-e.trust)*.005+(70-e.staff)*.003,0,.35);
+ return Math.max(8000000,Math.round(base*(1-discount)/100000)*100000);
+};
 function udTick(){
  const u=underdogState();if(!u)return;const now=strategyWeekIndex();if(now===u.lastTick)return;u.lastTick=now;
  for(const [key,p] of Object.entries(u.plans))if(p.expires<now)delete u.plans[key];
@@ -257,6 +289,8 @@ function udTick(){
  for(const f of farms){if(u.allies.includes(f.id)){if((f.relation||0)<0){u.allies=u.allies.filter(id=>id!==f.id);udLog(f.name+"が同盟を破棄");}else{const support=Math.min(30000,Math.max(0,f.wealth-1000000));if(support>0){f.wealth-=support;moneyIn(support,"同盟支援",f.name);}}}
  if((f.relation||0)<-30&&runtimeRandom()<.25){const loss=Math.min(Math.max(0,S.money),25000+Math.round(S.money*.002));if(loss>0)moneyOut(loss,"競争対策費",f.name);udLog(f.name+"が対抗措置を実施");}}
  for(let i=0;i<farms.length;i++)for(let j=i+1;j<farms.length;j++){const a=farms[i],b=farms[j];udChange(a.id,b.id,Math.abs(a.strength-b.strength)<10?-3:2);}
+ udEconomicMonth(farms);
+ u.allies=u.allies.filter(id=>farms.some(f=>f.id===id));
  const threat=(S.totalG1||0)>=5||(S.money||0)>100000000;
  u.coalition=threat?farms.filter(f=>!u.allies.includes(f.id)&&(f.relation||0)<20).map(f=>f.id):[];
  if(u.coalition.length>=2){for(const id of u.coalition){const f=farmById(id);if(f)changeRelation(f,-1,"対抗連合");}}
@@ -272,6 +306,7 @@ function renderUnderdog(){
  const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円（出走しない週）";work.disabled=u.workWeek===now||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
+  const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);
   const intel=u.intel[f.id];if(intel&&intel.until>=now){const detail=document.createElement("small");detail.textContent="調査："+intel.weakness+" / 競走力 "+intel.strength;row.append(detail);if(u.profile==="diplomat"&&intel.psychology){const psych=document.createElement("div");psych.className="small";psych.textContent="心理分析：野心 "+intel.psychology.ambition+" / 警戒 "+intel.psychology.caution+" / 忠誠 "+intel.psychology.loyalty;row.append(psych);}}
   const btn=(name,type,target,disabled)=>{const b=document.createElement("button");b.textContent=name;b.disabled=disabled||!ready;b.onclick=()=>udAction(type,f.id,target);row.append(b);};
   btn("調査 2.5万","intel",null,false);btn("交渉 3万","mediate",null,false);btn("同盟 4万","alliance",null,(f.relation||0)<15||u.allies.includes(f.id));
@@ -310,4 +345,5 @@ autoRaceWeek=function(){
 };
 window.udWork=udWork;
 const __udRenderStrategy=renderStrategy;renderStrategy=function(){__udRenderStrategy();renderUnderdog();};
-Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation,udScheme,udPlanInfo});
+Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation,udScheme,udPlanInfo,udEconomicMonth,udEconomy,udChange,acquisitionPrice});
+if(window.__stableLegacyTest)window.__stableLegacyTest.acquisitionPrice=acquisitionPrice;
