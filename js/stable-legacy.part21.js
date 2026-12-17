@@ -162,3 +162,80 @@ window.startDemoMode=startDemoMode;
 window.exitDemoMode=exitDemoMode;
 window.showDemoStep=showDemoStep;
 window.buildDemoState=buildDemoState;
+
+
+/* Downfall to dominance: optional strategy campaign, isolated from classic saves. */
+const UNDERDOG_PROFILES={analyst:"軍師",diplomat:"策士",investor:"投資家",scientist:"科学者",jockey:"騎手",manager:"経営者",demon:"悪魔"};
+function underdogState(){
+ if(!S.underdog||S.underdog.enabled!==true)return null;
+ const u=S.underdog;
+ u.profile=Object.hasOwn(UNDERDOG_PROFILES,u.profile)?u.profile:"analyst";
+ u.relations=u.relations&&typeof u.relations==="object"?u.relations:{};
+ u.intel=u.intel&&typeof u.intel==="object"?u.intel:{};
+ u.allies=Array.isArray(u.allies)?u.allies:[];u.history=Array.isArray(u.history)?u.history.slice(-60):[];
+ u.lastAction=Number.isFinite(u.lastAction)?u.lastAction:-1;u.lastTick=Number.isFinite(u.lastTick)?u.lastTick:-1;
+ u.suspicion=clamp(Number(u.suspicion)||0,0,100);
+ return u;
+}
+function udPair(a,b){return [a,b].sort().join("|")}
+function udRelation(a,b){const u=underdogState();return clamp(Number(u?.relations[udPair(a,b)])||0,-100,100)}
+function udChange(a,b,n){const u=underdogState();u.relations[udPair(a,b)]=clamp(udRelation(a,b)+n,-100,100)}
+function udLog(s){const u=underdogState();u.history.push({week:strategyWeekIndex(),text:s});u.history=u.history.slice(-60);strategyLog(s)}
+function buildUnderdogState(profile="analyst"){
+ const s=migrate(defaultState());s.money=1000000;s.horses=[mkHorse({age:2,quality:48})];s.mares=[];s.influence=10;s.uiMode="advanced";
+ const funds=[6500000000,300000000,4000000000,1500000000,10000000000],strength=[89,64,84,76,94];
+ s.npcFarms.forEach((f,i)=>{f.wealth=funds[i]??300000000;f.strength=strength[i]??70;f.reputation=50+i*10;f.relation=0;});
+ s.underdog={enabled:true,profile:Object.hasOwn(UNDERDOG_PROFILES,profile)?profile:"analyst",relations:{},allies:[],intel:{},history:[],lastAction:-1,lastTick:-1,suspicion:0,coalition:[],victory:false};
+ s.log.unshift("下剋上：資金100万円、弱小馬1頭から競馬界に挑む。");
+ return s;
+}
+function startUnderdogGame(){
+ const profile=document.getElementById("underdogProfile")?.value||"analyst";
+ if(hasPersistentSave()&&!confirm("通常のセーブを上書きして下剋上を開始しますか？必要なら先にセーブを書き出してください。"))return false;
+ S=buildUnderdogState(profile);refreshMarket(true);refreshMareMarket();refreshRaces();autosaveGame("underdog-new");renderAll();hideTitleScreen();showTab("home");return true;
+}
+function udAction(type,id,target=null){
+ const u=underdogState(),f=farmById(id),now=strategyWeekIndex();if(!u||!f||f.acquired||u.lastAction===now)return false;
+ const cost={intel:25000,alliance:40000,mediate:30000,split:60000}[type];if(!cost||S.money<cost)return false;
+ const other=target&&farmById(target);
+ if(type==="split"&&(!other||other===f||other.acquired||!u.intel[id]||u.intel[id].until<now))return false;
+ if(type==="alliance"&&(u.allies.includes(id)||(f.relation||0)<15))return false;
+ u.lastAction=now;moneyOut(cost,"下剋上戦略",type);
+ if(type==="intel"){u.intel[id]={until:now+12,weakness:f.wealth<f.debt*2?"債務":f.strength>85?"高コスト":"人材依存",strength:f.strength};gainInfluence(u.profile==="analyst"?4:2,"調査");udLog(f.name+"の経営情報を取得");}
+ if(type==="mediate"){changeRelation(f,u.profile==="diplomat"?15:10,"関係改善");udLog(f.name+"との交渉を実施");}
+ if(type==="alliance"){u.allies.push(id);changeRelation(f,12,"同盟締結");udLog(f.name+"と同盟を締結");}
+ if(type==="split"){const chance=clamp(.35+(S.influence||0)/250+(u.profile==="diplomat"?.15:0)-f.reputation/400,.1,.8);if(runtimeRandom()<chance){udChange(id,target,-30);changeRelation(f,-8,"調略疑惑");udLog(f.name+"と"+other.name+"の関係が悪化");}else{changeRelation(f,-22,"調略失敗");u.suspicion=clamp(u.suspicion+18,0,100);udLog(f.name+"に調略が発覚");}}
+ renderAll();return true;
+}
+function udTick(){
+ const u=underdogState();if(!u)return;const now=strategyWeekIndex();if(now===u.lastTick)return;u.lastTick=now;
+ if(now%4!==0)return;
+ const farms=S.npcFarms.filter(f=>!f.acquired);
+ for(const f of farms){if(u.allies.includes(f.id)){if((f.relation||0)<0){u.allies=u.allies.filter(id=>id!==f.id);udLog(f.name+"が同盟を破棄");}else{const support=Math.min(30000,Math.max(0,f.wealth-1000000));if(support>0){f.wealth-=support;moneyIn(support,"同盟支援",f.name);}}}
+ if((f.relation||0)<-30&&runtimeRandom()<.25){const loss=Math.min(Math.max(0,S.money),25000+Math.round(S.money*.002));if(loss>0)moneyOut(loss,"競争対策費",f.name);udLog(f.name+"が対抗措置を実施");}}
+ for(let i=0;i<farms.length;i++)for(let j=i+1;j<farms.length;j++){const a=farms[i],b=farms[j];udChange(a.id,b.id,Math.abs(a.strength-b.strength)<10?-3:2);}
+ const threat=(S.totalG1||0)>=5||(S.money||0)>100000000;
+ u.coalition=threat?farms.filter(f=>!u.allies.includes(f.id)&&(f.relation||0)<20).map(f=>f.id):[];
+ if(u.coalition.length>=2){for(const id of u.coalition){const f=farmById(id);if(f)changeRelation(f,-1,"対抗連合");}}
+ u.suspicion=Math.max(0,u.suspicion-2);
+ if(!u.victory&&(S.totalG1||0)>=5&&S.npcFarms.filter(f=>f.acquired).length>=3){u.victory=true;udLog("下剋上達成：競馬界の勢力図を塗り替えた。");}
+}
+function renderUnderdog(){
+ const u=underdogState(),el=document.getElementById("tab-strategy");if(!u||!el)return;
+ const now=strategyWeekIndex(),wrap=document.createElement("div");wrap.className="card";
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const ready=u.lastAction!==now;
+ wrap.innerHTML='<h2>下剋上・勢力外交</h2><p>主人公：'+UNDERDOG_PROFILES[u.profile]+' / 同盟 '+u.allies.length+' / 包囲網 '+(u.coalition||[]).length+' / 疑惑 '+u.suspicion+'</p><p>目標：G1通算5勝・3牧場買収 '+(u.victory?"達成":"未達成")+'</p><div class="small">外交行動は週1回。情報は12週間有効。同盟は月次支援を提供する。</div>';
+ for(const f of S.npcFarms.filter(f=>!f.acquired)){
+  const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
+  const intel=u.intel[f.id];if(intel&&intel.until>=now){const detail=document.createElement("small");detail.textContent="調査："+intel.weakness+" / 競走力 "+intel.strength;row.append(detail);}
+  const btn=(name,type,target,disabled)=>{const b=document.createElement("button");b.textContent=name;b.disabled=disabled||!ready;b.onclick=()=>udAction(type,f.id,target);row.append(b);};
+  btn("調査 2.5万","intel",null,false);btn("交渉 3万","mediate",null,false);btn("同盟 4万","alliance",null,(f.relation||0)<15||u.allies.includes(f.id));
+  for(const other of S.npcFarms.filter(x=>x.id!==f.id&&!x.acquired)){btn(other.name+"との離間 6万","split",other.id,!intel||intel.until<now);}
+  wrap.append(row);
+ }
+ const h=document.createElement("div");h.innerHTML="<h3>勢力間関係</h3>"+S.npcFarms.flatMap((a,i)=>S.npcFarms.slice(i+1).map(b=>'<div class="small">'+esc(a.name)+' / '+esc(b.name)+'：'+udRelation(a.id,b.id)+'</div>')).join("")+"<h3>最近の情勢</h3>"+u.history.slice(-8).reverse().map(x=>'<div class="small">'+esc(x.text)+'</div>').join("");wrap.append(h);el.prepend(wrap);
+}
+const __udStrategyTick=strategyTick;strategyTick=function(){__udStrategyTick();udTick();};
+const __udRenderStrategy=renderStrategy;renderStrategy=function(){__udRenderStrategy();renderUnderdog();};
+Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation});
