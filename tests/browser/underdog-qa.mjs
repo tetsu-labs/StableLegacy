@@ -172,6 +172,52 @@ try{
  assert.ok(social.remoteBlocked&&social.earlyConsult&&social.earlyOffer&&social.met&&social.duplicate&&social.consulted&&social.intel&&social.loyalBlocked&&social.offer&&social.contact&&social.restored&&social.classic);
  assert.equal(social.ap,1);assert.equal(social.cost,40000);assert.ok(social.firstTrust>=5);
  console.log("PERSONAL RELATIONS QA",JSON.stringify(social));
+ // Employment: actual payroll, shared work lock, promotions, transfer and independence.
+ const career=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  let s=t.getState(),[a,b]=s.npcFarms;
+  const boss=id=>window.udAgents().find(x=>x.farmId===id&&x.role===0);
+  const remote=!window.udCareerAction("apply",a.id);
+  window.udTravel("office");
+  const noTrust=!window.udCareerAction("apply",a.id);
+  window.udPerson(boss(a.id)).trust=10;
+  const hired=window.udCareerAction("apply",a.id);
+  const sameWeek=!window.udCareerAction("quit");
+  const wrongPlace=!window.udWork();
+  window.udTravel("stable");
+  const opening=s.money,employerCash=a.wealth;
+  a.wealth=0;const unpaidBlocked=!window.udWork()&&window.udLife().spent===1&&s.money===opening;a.wealth=employerCash;
+  const shift=window.udWork(),duplicate=!window.udWork(),pay=s.money-opening,debit=employerCash-a.wealth,ap=window.udLife().spent;
+  t.advanceDate();window.udTravel("office");
+  const premature=!window.udCareerAction("promote");
+  let allShifts=true;
+  for(let j=1;j<4;j++){window.udTravel("stable");allShifts=window.udWork()&&allShifts;t.advanceDate();}
+  window.udTravel("office");const promoted=window.udCareerAction("promote"),trainerPay=window.udCareerInfo().pay;
+  const saved=JSON.parse(JSON.stringify(s));t.advanceDate();
+  const transferBlocked=!window.udCareerAction("apply",b.id);
+  window.udPerson(boss(b.id)).trust=25;
+  const transfer=window.udCareerAction("apply",b.id);
+  const transferred=window.udCareer().employer===b.id&&window.udCareer().rank===1&&window.udCareer().tenure===0&&window.udCareer().experience===4;
+  t.advanceDate();const quit=window.udCareerAction("quit")&&window.udCareer().rank===0&&window.udCareer().experience===4;
+  t.setState(saved);s=t.getState();[a,b]=s.npcFarms;
+  const restored=window.udCareer().rank===2&&window.udCareer().tenure===4&&window.udCareer().employer===a.id;
+  for(let j=4;j<12;j++){window.udTravel("stable");allShifts=window.udWork()&&allShifts;t.advanceDate();}
+  window.udTravel("office");const executive=window.udCareerAction("promote"),executivePay=window.udCareerInfo().pay;
+  const prematureIndependence=!window.udCareerAction("independent");
+  for(let j=12;j<20;j++){window.udTravel("office");allShifts=window.udWork()&&allShifts;t.advanceDate();}
+  s.money=1999999;const insufficientCapital=!window.udCareerAction("independent");
+  s.money=2000000;const independent=window.udCareerAction("independent");
+  const capital=s.money,experience=window.udCareer().experience,running=window.udCareerInfo().name;
+  const noRepeat=!window.udCareerAction("independent");
+  window.udTravel("stable");const contract=window.udWork(),contractPay=s.money-capital;
+  t.setState(t.defaultState());const classic=window.udCareer()===null&&!window.udCareerAction("apply",a.id)&&!window.udWork();
+  return {remote,noTrust,hired,sameWeek,wrongPlace,unpaidBlocked,shift,duplicate,pay,debit,ap,premature,allShifts,promoted,trainerPay,transferBlocked,transfer,transferred,quit,restored,executive,executivePay,prematureIndependence,insufficientCapital,independent,capital,experience,running,noRepeat,contract,contractPay,classic};
+ });
+ assert.ok(career.remote&&career.noTrust&&career.hired&&career.sameWeek&&career.wrongPlace&&career.unpaidBlocked&&career.shift&&career.duplicate&&career.premature&&career.allShifts&&career.promoted&&career.transferBlocked&&career.transfer&&career.transferred&&career.quit&&career.restored&&career.executive&&career.prematureIndependence&&career.insufficientCapital&&career.independent&&career.noRepeat&&career.contract&&career.classic);
+ assert.equal(career.pay,90000);assert.equal(career.debit,90000);assert.equal(career.ap,4);
+ assert.equal(career.trainerPay,140000);assert.equal(career.executivePay,220000);
+ assert.equal(career.capital,1500000);assert.equal(career.experience,20);assert.equal(career.running,"独立経営者");assert.equal(career.contractPay,100000);
+ console.log("CAREER QA",JSON.stringify(career));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{

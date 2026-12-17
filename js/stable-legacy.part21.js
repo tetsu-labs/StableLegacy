@@ -344,7 +344,7 @@ function renderUnderdog(){
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const ready=u.lastAction!==now;
  wrap.innerHTML='<h2>下剋上・勢力外交</h2><p>主人公：'+UNDERDOG_PROFILES[u.profile]+' / 同盟 '+u.allies.length+' / 包囲網 '+(u.coalition||[]).length+' / 疑惑 '+u.suspicion+'</p><p>目標：G1通算5勝・3牧場買収 '+(u.victory?"達成":"未達成")+'</p><div class="small">外交行動は週1回。情報は12週間有効。同盟は月次支援を提供する。</div>';
- const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円（出走しない週）";work.disabled=!udCanSpend(3)||u.workWeek===now||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderAll();};wrap.append(work);
+ const career=udCareerInfo();const work=document.createElement("button");work.textContent=(career.employer?"勤務 ":"厩舎受託業務 ")+yen(career.pay)+"（出走しない週）";work.disabled=!!udCareerWorkCheck();work.title=udCareerWorkCheck();work.onclick=()=>{if(udWork())renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
   const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);
@@ -388,7 +388,7 @@ const __udAutoRaceWeek=autoRaceWeek;
 autoRaceWeek=function(){
  const u=underdogState();if(!u)return __udAutoRaceWeek();
  const out=__udAutoRaceWeek();
- if(!out&&S.money<3000000)udWork();
+ if(!out&&S.money<3000000)udWork(true);
  return out;
 };
 window.udWork=udWork;
@@ -532,7 +532,7 @@ function renderUnderdogWorld(){
  for(const e of (w.events||[]).slice(-6).reverse()){const line=document.createElement("div");line.className="small";line.textContent=e.text;news.append(line);}head.append(news);
  const desc=document.createElement("p");desc.textContent=p.desc;head.append(desc);
  const open=document.createElement("button");open.textContent=p.name+"の機能を開く";open.onclick=()=>showTab(p.tab);head.append(open);
- if(p.id==="stable"){const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円";work.disabled=!udCanSpend(3)||S.underdog.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderTop();renderUnderdogWorld();autosaveGame("world-work");};head.append(work);}
+ renderUnderdogCareer(head);
  const next=document.createElement("button");next.textContent="次の週へ";next.onclick=()=>{nextWeek();renderUnderdogWorld();};head.append(next);
  const note=document.createElement("p");note.className="small";note.textContent="施設間移動は無料・時間消費なし。既存の週次制限は各行動に適用されます。";head.append(note);
  el.append(head);
@@ -576,3 +576,116 @@ Object.assign(window,{udLife,udCanSpend,udRest,udLivingTick,udTick,udAction,udSc
 uiActions.train=train;uiActions.enterRace=enterRace;
 
 Object.assign(window,{udPerson,udTalk});
+
+/* Career: optional employment alongside ownership, with real employer payroll. */
+const UD_CAREER_GRADES=[
+ {name:"受託業務",pay:75000,place:"stable"},
+ {name:"厩務員",pay:90000,place:"stable"},
+ {name:"調教師",pay:140000,place:"stable"},
+ {name:"企業幹部",pay:220000,place:"office"}
+];
+function udCareer(){
+ const u=underdogState();if(!u)return null;
+ if(!u.career||typeof u.career!=="object")u.career={rank:0,employer:null,tenure:0,experience:0,earnings:0,independent:false,lastChange:-1};
+ const c=u.career;
+ c.rank=clamp(Math.floor(Number(c.rank)||0),0,3);
+ for(const key of ["tenure","experience","earnings"])c[key]=Math.max(0,Math.floor(Number(c[key])||0));
+ c.lastChange=Number.isFinite(c.lastChange)?c.lastChange:-1;
+ c.independent=c.independent===true;
+ const f=c.employer?farmById(c.employer):null;
+ if(!f||f.acquired||!c.rank){c.rank=0;c.employer=null;c.tenure=0;}
+ return c;
+}
+function udCareerSupervisor(id){return udAgents().find(a=>a.farmId===id&&a.role===0);}
+function udCareerInfo(){
+ const c=udCareer();if(!c)return null;
+ const grade=UD_CAREER_GRADES[c.rank],f=c.employer?farmById(c.employer):null;
+ const a=f?udCareerSupervisor(f.id):null;
+ return {name:c.rank?grade.name:c.independent?"独立経営者":"無職・受託",pay:!c.rank&&c.independent?100000:grade.pay,place:grade.place,employer:f,trust:a?udPerson(a).trust:0};
+}
+function udCareerCheck(kind,id){
+ const c=udCareer(),w=udWorld(),now=strategyWeekIndex();
+ if(!c||!w)return "下剋上モード専用";
+ if(w.location!=="office")return "企業本社へ移動";
+ if(c.lastChange===now)return "職業変更は週1回";
+ if(!udCanSpend(1))return "行動力不足";
+ const f=id?farmById(id):null;
+ const boss=f?udCareerSupervisor(f.id):null;
+ const trust=boss?udPerson(boss).trust:0;
+ const current=udCareerInfo();
+ if(kind==="apply"){
+  if(!f||f.acquired||!boss||c.employer===f.id)return "雇用先を選択";
+  if((f.relation||0)<-20||trust<(c.rank?25:10))return "経営者の信頼が不足（就職10・転職25）";
+  if(f.wealth<UD_CAREER_GRADES[1].pay*4)return "雇用先の資金不足";
+ }else if(kind==="promote"){
+  if(!c.rank||c.rank>=3)return "昇進対象外";
+  const weeks=c.rank===1?4:12,required=c.rank===1?15:30;
+  if(c.tenure<weeks||current.trust<required)return "勤務"+weeks+"週・上司の信頼"+required+"が必要";
+  if(current.employer.wealth<UD_CAREER_GRADES[c.rank+1].pay*4)return "雇用先の資金不足";
+ }else if(kind==="quit"){
+  if(!c.rank)return "雇用されていない";
+ }else if(kind==="independent"){
+  if(c.independent||c.rank!==3||c.tenure<20||S.money<2000000)return "幹部・勤務通算20週（現職企業）・資金200万円が必要";
+ }else return "不明な操作";
+ return "";
+}
+function udCareerAction(kind,id){
+ if(udCareerCheck(kind,id))return false;
+ const c=udCareer(),old=udCareerInfo();
+ if(kind==="apply"){
+  c.employer=id;c.rank=1;c.tenure=0;
+  udLog((old.employer?"転職：":"就職：")+farmById(id).name+"の厩務員");
+ }else if(kind==="promote"){
+  c.rank++;udLog("昇進："+UD_CAREER_GRADES[c.rank].name);
+ }else if(kind==="quit"){
+  c.employer=null;c.rank=0;c.tenure=0;udLog(old.employer.name+"を退職");
+ }else if(kind==="independent"){
+  moneyOut(500000,"独立準備費","受託事業の開業");c.independent=true;c.employer=null;c.rank=0;c.tenure=0;
+  S.influence=clamp((S.influence||0)+5,0,100);udLog("独立：自身の牧場経営と受託事業に専念");
+ }
+ c.lastChange=strategyWeekIndex();udSpend(1);renderAll();autosaveGame("career-change");return true;
+}
+function udCareerWorkCheck(){
+ const u=underdogState(),c=udCareer(),i=udCareerInfo();if(!u||!c)return "下剋上モード専用";
+ if(u.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced))return "勤務済み・出走済み";
+ if(!udCanSpend(3))return "行動力・疲労";
+ if(c.rank&&udWorld().location!==i.place)return "勤務地へ移動";
+ if(i.employer&&i.employer.wealth<i.pay)return "雇用先の給与資金不足";
+ return "";
+}
+// All old work entry points and automatic operation share one weekly work lock.
+udWork=function(automatic=false){
+ if(udCareerWorkCheck())return false;
+ const u=underdogState(),c=udCareer(),i=udCareerInfo();
+ u.workWeek=strategyWeekIndex();udSpend(3);
+ if(i.employer){
+  i.employer.wealth-=i.pay;c.tenure++;c.experience++;
+  const boss=udCareerSupervisor(i.employer.id),p=udPerson(boss);
+  if(p)p.trust=clamp(p.trust+2,-100,100);
+  moneyIn(i.pay,"給与",i.employer.name+" / "+i.name);
+ }else moneyIn(i.pay,"厩舎受託業務",i.name);
+ c.earnings+=i.pay;if(!automatic)autosaveGame("career-work");return true;
+};
+function renderUnderdogCareer(container){
+ const c=udCareer(),i=udCareerInfo();if(!c||!i)return;
+ const section=document.createElement("div");section.className="item";
+ const h=document.createElement("h3");h.textContent="職業・キャリア";section.append(h);
+ const info=document.createElement("p");
+ info.textContent=i.name+(i.employer?" / "+i.employer.name:"")+" / 週給 "+yen(i.pay)+" / 現職勤務 "+c.tenure+"週 / 雇用経験 "+c.experience+"週 / 勤労収入 "+yen(c.earnings)+(i.employer?" / 上司の信頼 "+i.trust:"");section.append(info);
+ const button=(label,reason,fn)=>{const b=document.createElement("button");b.textContent=label+(reason?"（"+reason+"）":"");b.disabled=!!reason;b.onclick=fn;section.append(b);};
+ const w=udWorld();
+ if(w.location===i.place)button("勤務 "+yen(i.pay)+"（行動力3）",udCareerWorkCheck(),()=>{if(udWork())renderAll();});
+ if(w.location==="office"){
+  for(const f of S.npcFarms.filter(f=>!f.acquired&&f.id!==c.employer))
+   button((c.rank?"転職：":"就職：")+f.name,udCareerCheck("apply",f.id),()=>udCareerAction("apply",f.id));
+  if(c.rank){
+   if(c.rank<3)button("昇進申請",udCareerCheck("promote"),()=>udCareerAction("promote"));
+   if(!c.independent&&c.rank===3)button("独立（準備費50万円）",udCareerCheck("independent"),()=>udCareerAction("independent"));
+   button("退職",udCareerCheck("quit"),()=>udCareerAction("quit"));
+  }
+ }else{
+  const hint=document.createElement("p");hint.className="small";hint.textContent="就職・転職・昇進・退職・独立は企業本社で行えます。";section.append(hint);
+ }
+ container.append(section);
+}
+Object.assign(window,{udCareer,udCareerInfo,udCareerCheck,udCareerAction,udCareerWorkCheck,udWork});
