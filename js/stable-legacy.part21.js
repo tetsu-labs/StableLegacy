@@ -523,8 +523,8 @@ function renderUnderdogWorld(){
  const info=document.createElement("div");info.textContent=a.name+" / "+a.action+" / 信頼 "+p.trust+(p.contact?" / 協力者":"");line.append(info);
  if(p.met>0){const details=document.createElement("small");details.textContent="関心："+p.interest+" / 忠誠 "+(p.trust>=15?p.loyalty:"未調査")+" / 野心 "+(p.trust>=15?a.ambition:"未調査");line.append(details);}
  for(const [type,label,locked] of [["meet","面会",false],["consult","情報相談 1万円",p.trust<15],["offer","協力依頼 3万円",p.trust<35||p.loyalty>55||p.contact]]){
- const b=document.createElement("button");b.textContent=label;b.disabled=locked||p.lastTalk===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udTalk(a.id,type);line.append(b);}
- roster.append(line);
+ const b=document.createElement("button");b.textContent=label;b.disabled=locked||!farmById(a.farmId)||p.lastTalk===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udTalk(a.id,type);line.append(b);}
+ renderUdPoliticsPerson(line,a);roster.append(line);
  }
  if(!people.length){const line=document.createElement("div");line.textContent="滞在者なし";roster.append(line);}
  head.append(roster);
@@ -533,6 +533,7 @@ function renderUnderdogWorld(){
  const desc=document.createElement("p");desc.textContent=p.desc;head.append(desc);
  const open=document.createElement("button");open.textContent=p.name+"の機能を開く";open.onclick=()=>showTab(p.tab);head.append(open);
  renderUnderdogCareer(head);
+ renderUdPolitics(head);
  const next=document.createElement("button");next.textContent="次の週へ";next.onclick=()=>{nextWeek();renderUnderdogWorld();};head.append(next);
  const note=document.createElement("p");note.className="small";note.textContent="施設間移動は無料・時間消費なし。既存の週次制限は各行動に適用されます。";head.append(note);
  el.append(head);
@@ -689,3 +690,203 @@ function renderUnderdogCareer(container){
  container.append(section);
 }
 Object.assign(window,{udCareer,udCareerInfo,udCareerCheck,udCareerAction,udCareerWorkCheck,udWork});
+
+/* Corporate politics: persistent factions, a labor market and abstract insider operations. */
+const UD_PLAYER_EMPLOYER="@player",UD_FREE_AGENT="@free";
+function udPolitics(){
+ const w=udWorld();if(!w)return null;
+ if(!w.politics||typeof w.politics!=="object")w.politics={month:-1,payWeek:-1,actionWeek:-1,factions:{},ties:{},plans:{},events:[],attempts:0,success:0};
+ return w.politics;
+}
+function udJob(a){
+ if(!a.job||typeof a.job!=="object")a.job={origin:a.farmId,since:strategyWeekIndex(),moves:0,cash:0,pressure:0,faction:"経営派"};
+ return a.job;
+}
+function udEmployerName(a){
+ if(a.farmId===UD_PLAYER_EMPLOYER)return "自牧場";
+ if(a.farmId===UD_FREE_AGENT)return "フリー";
+ return farmById(a.farmId)?.name||"所属なし";
+}
+function udPoliticalLog(message){
+ const p=udPolitics();p.events.push({week:strategyWeekIndex(),text:message});p.events=p.events.slice(-60);udLog(message);
+}
+function udFactionInfo(id){
+ const p=udPolitics();if(!p)return null;
+ const members=udAgents().filter(a=>a.farmId===id),reform=members.filter(a=>udJob(a).faction==="改革派");
+ const score=list=>list.reduce((sum,a)=>sum+(a.role===0?2:1),0);
+ const leader=list=>list.slice().sort((a,b)=>b.ambition-a.ambition||a.id.localeCompare(b.id))[0]?.id||null;
+ const weight=score(members),support=weight?Math.round(score(reform)*100/weight):0;
+ return {members:members.length,reform:reform.length,management:members.length-reform.length,support,leader:leader(reform),tension:p.factions[id]?.tension||0};
+}
+function udFactionMonth(){
+ const p=udPolitics(),now=strategyWeekIndex();if(!p||p.month===Math.floor(now/4))return false;
+ p.month=Math.floor(now/4);
+ for(const f of S.npcFarms.filter(f=>!f.acquired)){
+  const members=udAgents().filter(a=>a.farmId===f.id),e=udEconomy(f);
+  // Coworker affinities evolve independently of the player's reputation.
+  for(let i=0;i<members.length;i++)for(let j=i+1;j<members.length;j++){
+   const a=members[i],b=members[j],key=udPair(a.id,b.id);
+   const compatible=Math.abs(a.ambition-b.ambition)+Math.abs(a.caution-b.caution)<45;
+   const shared=udJob(a).faction===udJob(b).faction;
+   p.ties[key]=clamp((p.ties[key]||0)+(compatible?2:-1)+(shared?1:-1),-30,30);
+  }
+  const next=members.map(a=>{
+   const j=udJob(a),social=udPerson(a);if(a.role===0)return "経営派";
+   const peer=members.filter(b=>b!==a&&udJob(b).faction==="改革派").reduce((n,b)=>n+Math.max(0,p.ties[udPair(a.id,b.id)]||0),0);
+   const pressure= a.ambition*.45+(100-social.loyalty)*.6+(100-e.trust)*.25+j.pressure+Math.min(10,peer/3)-a.caution*.15;
+   return pressure>=(j.faction==="改革派"?53:61)?"改革派":"経営派";
+  });
+  members.forEach((a,i)=>{const j=udJob(a);j.faction=next[i];j.pressure=Math.max(0,j.pressure-3);});
+  const info=udFactionInfo(f.id),old=p.factions[f.id]?.tension||0;
+  const target=info.support*1.2+Math.max(0,60-e.staff)*.6;
+  const tension=clamp(Math.round(old*.55+target*.45),0,100);
+  p.factions[f.id]={tension};
+  if(tension>=45){e.trust=clamp(e.trust-2,0,100);e.staff=clamp(e.staff-1,0,100);}
+  if(old<45&&tension>=45)udPoliticalLog(f.name+"：改革派と経営派の対立が表面化。");
+ }
+ return true;
+}
+function udHiringFee(a){return a.role===1?180000:120000;}
+function udHiringWage(a){return a.role===1?90000:60000;}
+function udMoveTalent(a,destination){
+ const from=farmById(a.farmId),to=farmById(destination),old=udEmployerName(a),j=udJob(a),social=udPerson(a);
+ if(from){const e=udEconomy(from);e.staff=clamp(e.staff-5,0,100);e.trust=clamp(e.trust-2,0,100);if(a.role===1)from.strength=Math.max(45,from.strength-1);}
+ a.farmId=destination;j.since=strategyWeekIndex();j.moves++;j.pressure=0;j.faction="経営派";
+ social.contact=false;social.loyalty=65;
+ if(to){const e=udEconomy(to);e.staff=clamp(e.staff+4,0,100);if(a.role===1)to.strength=Math.min(100,to.strength+1);}
+ a.location=destination===UD_FREE_AGENT?"home":a.role===1?"stable":"office";a.action="所属変更";
+ const p=udPolitics();delete p.plans[a.id];
+ udPoliticalLog(a.name+"："+old+" → "+udEmployerName(a));
+}
+function udLaborMonth(){
+ const p=udPolitics(),now=strategyWeekIndex();if(!p||p.laborWeek===Math.floor(now/4))return false;
+ p.laborWeek=Math.floor(now/4);
+ const agents=udAgents(),farms=S.npcFarms.filter(f=>!f.acquired);
+ const candidates=agents.filter(a=>{
+  const f=farmById(a.farmId),j=udJob(a),social=udPerson(a);
+  return a.role!==0&&a.farmId!==UD_PLAYER_EMPLOYER&&now-j.since>=12&&
+   (a.farmId===UD_FREE_AGENT||(f&&!f.acquired&&social.loyalty<=50&&(udEconomy(f).staff<65||udFactionInfo(f.id).tension>=45)));
+ }).sort((a,b)=>udPerson(a).loyalty-udPerson(b).loyalty||b.ambition-a.ambition||a.id.localeCompare(b.id));
+ for(const a of candidates){
+  const from=farmById(a.farmId),fee=udHiringFee(a);
+  const options=farms.filter(f=>f.id!==a.farmId&&f.wealth>=1000000+fee&&agents.filter(b=>b.farmId===f.id&&b.role===a.role).length<2)
+   .map(f=>({f,score:udEconomy(f).staff*.55+udEconomy(f).trust*.45+(agents.some(b=>b.farmId===f.id&&b.role===a.role)?0:15)}))
+   .sort((a,b)=>b.score-a.score||String(a.f.id).localeCompare(String(b.f.id)));
+  const best=options[0],current=from?(udEconomy(from).staff+udEconomy(from).trust)/2:0;
+  if(!best||best.score<current+12)continue;
+  best.f.wealth-=fee;udJob(a).cash+=fee;udMoveTalent(a,best.f.id);return true;
+ }
+ return false;
+}
+function udPoachCheck(a){
+ const p=udPolitics(),w=udWorld();if(!p||!a||!w)return "対象外";
+ const social=udPerson(a),f=farmById(a.farmId);
+ if(a.role===0||a.farmId===UD_PLAYER_EMPLOYER||(!f&&a.farmId!==UD_FREE_AGENT)||f?.acquired)return "対象外";
+ if(a.location!==w.location)return "同じ施設で交渉";
+ if(p.actionWeek===strategyWeekIndex()||social.lastTalk===strategyWeekIndex()||!udCanSpend(2))return "週次行動制限";
+ if(f&&(!social.contact||social.trust<45||social.loyalty>55))return "協力者・信頼45・忠誠55以下";
+ if(udAgents().filter(b=>b.farmId===UD_PLAYER_EMPLOYER).length>=2)return "雇用上限2人";
+ if(S.money<udHiringFee(a)+udHiringWage(a)*4)return "契約金＋4週分の給与が必要";
+ return "";
+}
+function udPoach(id){
+ const a=udAgents().find(a=>a.id===id);if(udPoachCheck(a))return false;
+ const p=udPolitics(),fee=udHiringFee(a);
+ moneyOut(fee,"人材獲得",a.name);udJob(a).cash+=fee;
+ p.actionWeek=strategyWeekIndex();udSpend(2);udMoveTalent(a,UD_PLAYER_EMPLOYER);
+ renderAll();autosaveGame("npc-poach");return true;
+}
+function udStaffTick(){
+ const p=udPolitics(),now=strategyWeekIndex();if(!p||p.payWeek===now)return false;
+ p.payWeek=now;
+ for(const a of udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER)){
+  // The first paycheck is due at the end of the recruitment week.
+  const wage=udHiringWage(a);if(S.money<wage){udMoveTalent(a,UD_FREE_AGENT);continue;}
+  moneyOut(wage,"雇用人件費",a.name);udJob(a).cash+=wage;a.lastWeek=now;a.actions++;
+  if(a.role===1){for(const h of S.horses){if(!h.injury)h.condition=clamp((Number(h.condition)||0)+2,0,100);}a.action="自牧場の調教支援";}
+  else{if(now%4===0)S.influence=clamp((S.influence||0)+1,0,100);a.action="自牧場の営業支援";}
+ }
+ return true;
+}
+function udReleaseStaff(id){
+ const a=udAgents().find(a=>a.id===id),p=udPolitics(),w=udWorld();
+ if(!p||!a||a.farmId!==UD_PLAYER_EMPLOYER||w.location!=="office"||p.actionWeek===strategyWeekIndex()||!udCanSpend(1))return false;
+ p.actionWeek=strategyWeekIndex();udSpend(1);udMoveTalent(a,UD_FREE_AGENT);renderAll();autosaveGame("npc-release");return true;
+}
+function udInsideInfo(id){
+ const p=udPolitics(),a=udAgents().find(a=>a.id===id),f=a&&farmById(a.farmId),now=strategyWeekIndex();
+ if(!p||!a||!f||f.acquired||a.role===0)return null;
+ const social=udPerson(a),plan=p.plans[id],info=udFactionInfo(f.id),u=underdogState();
+ const valid=!!(plan&&plan.farmId===f.id&&plan.expires>=now);
+ const chance=clamp(.35+social.trust/200+(100-social.loyalty)/300+info.tension/350-a.caution/350-u.suspicion/250,.15,.85);
+ return {ready:valid&&plan.ready<=now,valid,chance,plan:valid?plan:null};
+}
+function udInsideCheck(a,kind){
+ const p=udPolitics(),w=udWorld(),v=a&&udInsideInfo(a.id);
+ if(!p||!v)return "対象外";
+ const social=udPerson(a),cost=kind==="prepare"?30000:kind==="execute"?50000:Infinity;
+ if(a.location!==w.location)return "同じ施設で交渉";
+ if(p.actionWeek===strategyWeekIndex()||social.lastTalk===strategyWeekIndex()||!udCanSpend(2))return "週次行動制限";
+ if(!social.contact||social.trust<35||social.loyalty>55)return "協力者・信頼35・忠誠55以下";
+ if(S.money<cost)return "資金不足";
+ if(kind==="prepare"&&v.valid)return "準備済み";
+ if(kind==="execute"&&!v.ready)return "準備後2週待機";
+ return "";
+}
+function udInside(id,kind){
+ const a=udAgents().find(a=>a.id===id);if(udInsideCheck(a,kind))return false;
+ const p=udPolitics(),u=underdogState(),f=farmById(a.farmId),social=udPerson(a),now=strategyWeekIndex(),v=udInsideInfo(id);
+ p.actionWeek=now;udSpend(2);moneyOut(kind==="prepare"?30000:50000,"社内政治",a.name);
+ if(kind==="prepare"){p.plans[id]={farmId:f.id,ready:now+2,expires:now+6};udLog(a.name+"と社内の改革提案を準備。");}
+ else{
+  delete p.plans[id];p.attempts++;
+  // Local deterministic roll keeps the main race simulation RNG untouched.
+  const roll=(Array.from(id+":"+now).reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,2166136261)>>>0)/4294967296;
+  if(roll<v.chance){
+   p.success++;const j=udJob(a),e=udEconomy(f);j.pressure=clamp(j.pressure+24,0,40);
+   j.faction="改革派";e.trust=clamp(e.trust-6,0,100);e.staff=clamp(e.staff-3,0,100);
+   p.factions[f.id]={tension:clamp(udFactionInfo(f.id).tension+15,0,100)};
+   udPoliticalLog(f.name+"：改革提案をめぐり経営陣の信用が低下。");
+  }else{
+   social.contact=false;social.trust=clamp(social.trust-20,-100,100);
+   u.suspicion=clamp(u.suspicion+20,0,100);changeRelation(f,-15,"内部工作発覚");
+   udPoliticalLog(f.name+"：内部工作が発覚。協力関係を喪失。");
+  }
+ }
+ renderAll();autosaveGame("npc-inside");return true;
+}
+function udPoliticsTick(){
+ const p=udPolitics();if(!p)return false;
+ udStaffTick();
+ const now=strategyWeekIndex();
+ for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
+ if(now%4===0){udFactionMonth();udLaborMonth();}
+ return true;
+}
+const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
+window.udTick=udTick;
+function renderUdPoliticsPerson(line,a){
+ const social=udPerson(a),j=udJob(a);
+ const details=document.createElement("div");details.className="small";
+ details.textContent="所属："+udEmployerName(a)+(social.trust>=15?" / "+j.faction:"");line.append(details);
+ if(a.farmId===UD_PLAYER_EMPLOYER)return;
+ const add=(label,reason,fn)=>{const b=document.createElement("button");b.textContent=label;b.disabled=!!reason;b.title=reason;b.onclick=fn;line.append(b);};
+ if(a.role!==0){add("引き抜き "+yen(udHiringFee(a)),udPoachCheck(a),()=>udPoach(a.id));
+  const v=udInsideInfo(a.id);if(v){add("改革工作準備 3万円",udInsideCheck(a,"prepare"),()=>udInside(a.id,"prepare"));add("改革工作実行 5万円",udInsideCheck(a,"execute"),()=>udInside(a.id,"execute"));if(social.contact){const hint=document.createElement("small");hint.textContent=" / 成功見込 "+Math.round(v.chance*100)+"%"+(v.valid?" / "+(v.ready?"実行可能":"あと"+(v.plan.ready-strategyWeekIndex())+"週"):" / 未準備");line.append(hint);}}
+ }
+}
+function renderUdPolitics(container){
+ const p=udPolitics();if(!p)return;
+ const section=document.createElement("div");section.className="item";
+ const h=document.createElement("h3");h.textContent="企業内派閥・人材市場";section.append(h);
+ for(const f of S.npcFarms.filter(f=>!f.acquired)){
+  const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
+  line.textContent=f.name+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");section.append(line);
+ }
+ const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
+ const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
+ for(const a of staff){const line=document.createElement("div");line.textContent=a.name+" / "+UD_NPC_ROLES[a.role]+" ";const b=document.createElement("button");b.textContent="契約解除";b.disabled=udWorld().location!=="office"||p.actionWeek===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udReleaseStaff(a.id);line.append(b);section.append(line);}
+ for(const e of p.events.slice(-5).reverse()){const line=document.createElement("div");line.className="small";line.textContent=e.text;section.append(line);}
+ container.append(section);
+}
+Object.assign(window,{udPolitics,udJob,udFactionInfo,udFactionMonth,udLaborMonth,udPoachCheck,udPoach,udStaffTick,udReleaseStaff,udInsideInfo,udInside,udPoliticsTick});

@@ -218,6 +218,55 @@ try{
  assert.equal(career.trainerPay,140000);assert.equal(career.executivePay,220000);
  assert.equal(career.capital,1500000);assert.equal(career.experience,20);assert.equal(career.running,"独立経営者");assert.equal(career.contractPay,100000);
  console.log("CAREER QA",JSON.stringify(career));
+ // Corporate factions, autonomous labor market, recruiting and staged insider politics.
+ const politics=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;const reset=()=>t.setState(window.buildUnderdogState("diplomat"));
+  const worker=(id,role=1)=>window.udAgents().find(x=>x.farmId===id&&x.role===role);
+  reset();let s=t.getState(),[f,g]=s.npcFarms,a=worker(f.id),id=a.id;
+  const p=window.udPerson(a),j=window.udJob(a),initialCount=window.udAgents().length;
+  p.loyalty=15;a.ambition=95;a.caution=30;window.udEconomy(f).trust=30;window.udEconomy(f).staff=35;
+  const formed=window.udFactionMonth(),faction=window.udFactionInfo(f.id),sameMonth=!window.udFactionMonth(),tieCount=Object.keys(window.udPolitics().ties).length;
+  const initialStrength=f.strength;
+  for(let n=0;n<12;n++)t.advanceDate();
+  // Only the dissatisfied employee qualifies; destinations compete by staffing and trust.
+  const assets=s.npcFarms.reduce((sum,x)=>sum+x.wealth,0);
+  const moved=window.udLaborMonth(),newFirm=s.npcFarms.find(x=>x.id===a.farmId),newName=a.farmId;
+  const autonomous=moved&&!!newFirm&&newFirm!==f&&a.id===id&&j.moves===1;
+  const laborFee=assets-s.npcFarms.reduce((sum,x)=>sum+x.wealth,0),lostStrength=f.strength===Math.max(45,initialStrength-1);
+  const noRepeat=!window.udLaborMonth(),stableIdentity=window.udAgents().length===initialCount&&new Set(window.udAgents().map(x=>x.id)).size===initialCount;
+  const saved=JSON.parse(JSON.stringify(s));t.setState(saved);
+  const laborPersisted=window.udAgents().find(x=>x.id===id).farmId===newName&&!window.udLaborMonth();
+  // Player recruiting costs money, changes actual employer and pays wages once per week.
+  reset();s=t.getState();[f,g]=s.npcFarms;a=worker(f.id);id=a.id;
+  const social=window.udPerson(a);social.contact=true;social.trust=50;social.loyalty=40;
+  a.location="stable";window.udTravel("home");const remote=!window.udPoach(id);
+  window.udTravel("stable");const money=s.money,sourceStaff=window.udEconomy(f).staff;
+  const hired=window.udPoach(id),fee=money-s.money,ap=window.udLife().spent,poachRepeat=!window.udPoach(id);
+  const staffLost=window.udEconomy(f).staff===sourceStaff-5;
+  s.horses[0].condition=70;const beforePay=s.money,worked=window.udStaffTick(),pay=beforePay-s.money;
+  const helped=s.horses[0].condition===72,paidOnce=!window.udStaffTick();
+  t.advanceDate();window.udTravel("office");const released=window.udReleaseStaff(id)&&a.farmId==="@free";
+  // An insider needs trust, preparation, time, funds and the original company.
+  reset();s=t.getState();[f,g]=s.npcFarms;a=worker(f.id);id=a.id;a.location="office";window.udTravel("office");
+  const untrusted=!window.udInside(id,"prepare"),ins=window.udPerson(a);ins.contact=true;ins.trust=65;ins.loyalty=35;
+  const noPrep=!window.udInside(id,"execute"),opening=s.money,prepared=window.udInside(id,"prepare"),early=!window.udInside(id,"execute");
+  t.advanceDate();const stillEarly=!window.udInside(id,"execute");t.advanceDate();
+  const trustBefore=window.udEconomy(f).trust,suspicion=s.underdog.suspicion;
+  const ready=window.udInsideInfo(id).ready,executed=window.udInside(id,"execute"),consumed=!window.udInsideInfo(id).valid;
+  const pol=window.udPolitics(),cost=opening-s.money,attempts=pol.attempts;
+  const effect=pol.success===1?window.udEconomy(f).trust===trustBefore-6&&window.udJob(a).faction==="改革派":!ins.contact&&s.underdog.suspicion===suspicion+20;
+  const snap=JSON.parse(JSON.stringify(s));t.setState(snap);const insidePersisted=window.udPolitics().attempts===1&&!window.udInside(id,"execute");
+  t.setState(t.defaultState());const classic=window.udPolitics()===null&&!window.udPoach(id)&&!window.udInside(id,"prepare")&&!window.udPoliticsTick();
+  return {formed,faction,sameMonth,tieCount,autonomous,laborFee,lostStrength,noRepeat,stableIdentity,laborPersisted,remote,hired,fee,ap,poachRepeat,staffLost,worked,pay,helped,paidOnce,released,untrusted,noPrep,prepared,early,stillEarly,ready,executed,consumed,cost,attempts,effect,insidePersisted,classic};
+ });
+ assert.ok(politics.formed&&politics.faction.reform>=1&&politics.faction.support>0&&politics.sameMonth&&politics.tieCount>0);
+ assert.ok(politics.autonomous&&politics.lostStrength&&politics.noRepeat&&politics.stableIdentity&&politics.laborPersisted);
+ assert.equal(politics.laborFee,180000);
+ assert.ok(politics.remote&&politics.hired&&politics.poachRepeat&&politics.staffLost&&politics.worked&&politics.helped&&politics.paidOnce&&politics.released);
+ assert.equal(politics.fee,180000);assert.equal(politics.pay,90000);assert.equal(politics.ap,2);
+ assert.ok(politics.untrusted&&politics.noPrep&&politics.prepared&&politics.early&&politics.stillEarly&&politics.ready&&politics.executed&&politics.consumed&&politics.effect&&politics.insidePersisted&&politics.classic);
+ assert.equal(politics.cost,80000);assert.equal(politics.attempts,1);
+ console.log("CORPORATE POLITICS QA",JSON.stringify(politics));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
