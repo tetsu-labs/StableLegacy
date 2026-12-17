@@ -83,6 +83,25 @@ try{
  assert.ok(joint.blocked&&joint.own1&&joint.own2&&joint.sameWeekBlocked&&joint.joint1&&joint.joint2&&joint.joint3&&joint.joint4&&joint.partnerPaid&&joint.blockedDefection&&joint.control&&joint.acquired&&joint.joint);
  assert.equal(joint.before,60);assert.equal(joint.after,40);assert.equal(joint.equity,20);
  console.log("JOINT TAKEOVER QA",JSON.stringify(joint));
+ // Sandbox: free travel, persistence and existing screen integration.
+ const world=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),initial=s.money,week=s.week,year=s.year,month=s.month;
+  window.showTab("world");const visible=!document.getElementById("tab-world").classList.contains("hidden");
+  const moved=window.udTravel("stable"),same=window.udTravel("stable"),invalid=!window.udTravel("unknown");
+  const w=window.udWorld(),visits=w.visits,location=w.location;
+  const noCost=s.money===initial&&s.week===week&&s.year===year&&s.month===month;
+  const copy=JSON.parse(JSON.stringify(s));t.setState(copy);
+  const persisted=window.udWorld().location==="stable"&&window.udWorld().visits===1;
+  const buttons=[...document.querySelectorAll("#tab-world button")];
+  buttons.find(b=>b.textContent==="厩舎の機能を開く").click();
+  const linked=t.getState().activeTab==="stable";
+  t.setState(t.defaultState());const classic=window.udWorld()===null&&!window.udTravel("stable");
+  return {visible,moved,same,invalid,visits,location,noCost,persisted,linked,classic};
+ });
+ assert.ok(world.visible&&world.moved&&world.same&&world.invalid&&world.noCost&&world.persisted&&world.linked&&world.classic);
+ assert.equal(world.visits,1);assert.equal(world.location,"stable");
+ console.log("SANDBOX WORLD QA",JSON.stringify(world));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
