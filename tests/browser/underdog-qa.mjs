@@ -102,6 +102,34 @@ try{
  assert.ok(world.visible&&world.moved&&world.same&&world.invalid&&world.noCost&&world.persisted&&world.linked&&world.classic);
  assert.equal(world.visits,1);assert.equal(world.location,"stable");
  console.log("SANDBOX WORLD QA",JSON.stringify(world));
+ // NPC autonomy: weekly idempotence, bounded budget, movement, persistence and classic isolation.
+ const npc=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),initial=window.udAgents().length,playerCash=s.money;
+  const initialCash=s.npcFarms.reduce((n,f)=>n+f.wealth,0);
+  const positions=new Set(),actions=new Set();
+  let duplicateBlocked=true;
+  for(let i=0;i<12;i++){
+   window.udAgentTick();
+   const count=window.udAgents().reduce((n,a)=>n+a.actions,0);
+   duplicateBlocked=duplicateBlocked&&!window.udAgentTick()&&count===window.udAgents().reduce((n,a)=>n+a.actions,0);
+   for(const a of window.udAgents()){positions.add(a.location);actions.add(a.action);}
+   if(i<11)t.advanceDate();
+  }
+  const totalActions=window.udAgents().reduce((n,a)=>n+a.actions,0);
+  const valid=window.udAgents().every(a=>a.actions===12&&a.lastWeek>=0&&s.npcFarms.some(f=>f.id===a.farmId));
+  const cash=s.npcFarms.reduce((n,f)=>n+f.wealth,0);
+  const unchangedPlayer=s.money===playerCash;
+  const events=window.udWorld().events.length;
+  const snapshot=JSON.parse(JSON.stringify(s));t.setState(snapshot);
+  const persisted=window.udAgents().reduce((n,a)=>n+a.actions,0)===totalActions;
+  const repeatAfterLoad=!window.udAgentTick();
+  t.setState(t.defaultState());const classic=window.udAgents().length===0&&!window.udAgentTick();
+  return {initial,expected:s.npcFarms.length*3,totalActions,valid,duplicateBlocked,positions:positions.size,actions:actions.size,cash,initialCash,unchangedPlayer,events,persisted,repeatAfterLoad,classic};
+ });
+ assert.equal(npc.initial,npc.expected);assert.equal(npc.totalActions,npc.initial*12);
+ assert.ok(npc.valid&&npc.duplicateBlocked&&npc.positions>=3&&npc.actions>=3&&npc.cash<=npc.initialCash&&npc.unchangedPlayer&&npc.events<=60&&npc.events>0&&npc.persisted&&npc.repeatAfterLoad&&npc.classic);
+ console.log("AUTONOMOUS NPC QA",JSON.stringify(npc));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
