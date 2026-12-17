@@ -130,6 +130,25 @@ try{
  assert.equal(npc.initial,npc.expected);assert.equal(npc.totalActions,npc.initial*12);
  assert.ok(npc.valid&&npc.duplicateBlocked&&npc.positions>=3&&npc.actions>=3&&npc.cash<=npc.initialCash&&npc.unchangedPlayer&&npc.events<=60&&npc.events>0&&npc.persisted&&npc.repeatAfterLoad&&npc.classic);
  console.log("AUTONOMOUS NPC QA",JSON.stringify(npc));
+ // Personal time budget and household accounting.
+ const life=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),f=s.npcFarms[0],opening=s.money;
+  const work=window.udWork(),workAgain=!window.udWork();
+  const intel=window.udAction("intel",f.id);
+  const fatigue=window.udLife().fatigue,rest=window.udRest(),restAgain=window.udRest();
+  const capped=!window.udCanSpend(1),spent=window.udLife().spent;
+  const before=s.money,charged=window.udLivingTick(),duplicate=!window.udLivingTick(),fee=before-s.money;
+  const total=window.udLife().livingTotal;
+  t.advanceDate();const reset=window.udLife().spent===0;
+  const snapshot=JSON.parse(JSON.stringify(s));t.setState(snapshot);
+  const persisted=window.udLife().livingTotal===total;
+  t.setState(t.defaultState());const classic=window.udLife()===null&&window.udCanSpend(99)&&!window.udLivingTick();
+  return {work,workAgain,intel,fatigue,rest,restAgain,capped,spent,charged,duplicate,fee,total,reset,persisted,classic,opening};
+ });
+ assert.ok(life.work&&life.workAgain&&life.intel&&life.rest&&!life.restAgain&&!life.capped&&life.charged&&life.duplicate&&life.reset&&life.persisted&&life.classic);
+ assert.equal(life.spent,5);assert.equal(life.fatigue,20);assert.equal(life.fee,10000);assert.equal(life.total,10000);
+ console.log("PERSONAL TIME QA",JSON.stringify(life));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
