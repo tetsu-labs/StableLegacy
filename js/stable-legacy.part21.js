@@ -175,6 +175,7 @@ function underdogState(){
  u.allies=Array.isArray(u.allies)?u.allies:[];u.history=Array.isArray(u.history)?u.history.slice(-60):[];
  u.lastAction=Number.isFinite(u.lastAction)?u.lastAction:-1;u.lastTick=Number.isFinite(u.lastTick)?u.lastTick:-1;
  u.suspicion=clamp(Number(u.suspicion)||0,0,100);
+ u.plans=u.plans&&typeof u.plans==="object"?u.plans:{};u.schemeStats=u.schemeStats||{attempts:0,success:0};
  return u;
 }
 function udPair(a,b){return [a,b].sort().join("|")}
@@ -194,6 +195,47 @@ function startUnderdogGame(){
  if(hasPersistentSave()&&!confirm("通常のセーブを上書きして下剋上を開始しますか？必要なら先にセーブを書き出してください。"))return false;
  S=buildUnderdogState(profile);refreshMarket(true);refreshMareMarket();refreshRaces();autosaveGame("underdog-new");renderAll();hideTitleScreen();showTab("home");return true;
 }
+// Original strategist: preparation and reliable information, not supernatural stat boosts.
+function udPsychology(f){
+ const index=S.npcFarms.indexOf(f);
+ const ambition=clamp(Math.round(f.reputation*.6+f.strength*.3+(index%3)*8),0,100);
+ const caution=clamp(Math.round(100-f.strength*.55+(f.debt||0)/Math.max(1,f.wealth)*20),10,95);
+ return {ambition,caution,loyalty:clamp(Math.round(50+(f.relation||0)*.4),0,100)};
+}
+function udPlanInfo(id,target){
+ const u=underdogState(),f=farmById(id),other=farmById(target),now=strategyWeekIndex();
+ if(!u||u.profile!=="diplomat"||!f||!other||f===other||f.acquired||other.acquired)return null;
+ const p=u.plans[udPair(id,target)],a=u.intel[id],b=u.intel[target];
+ const informed=!!(a?.until>=now&&b?.until>=now&&a.psychology&&b.psychology);
+ const mature=!!(p&&p.ready<=now&&p.expires>=now);
+ const tension=Math.max(0,-udRelation(id,target));
+ const chance=clamp(.30+(S.influence||0)/300+(informed?.18:0)+(mature?.20:0)+tension/500-(a?.psychology?.caution??60)/400-u.suspicion/300,.10,.88);
+ return {informed,mature,chance,p,now};
+}
+function udScheme(type,id,target){
+ const u=underdogState(),f=farmById(id),other=farmById(target),v=udPlanInfo(id,target);
+ if(!v||!u||u.lastAction===v.now||!v.informed)return false;
+ const key=udPair(id,target),cost=type==="prepare"?35000:type==="execute"?65000:0;
+ if(!cost||S.money<cost)return false;
+ if(type==="prepare"&&v.p&&v.p.expires>=v.now)return false;
+ if(type==="execute"&&!v.mature)return false;
+ u.lastAction=v.now;moneyOut(cost,"策士の策略",type);
+ if(type==="prepare"){
+  u.plans[key]={ready:v.now+3,expires:v.now+8};udLog(f.name+"と"+other.name+"の利害対立を分析。3週後に策略実行可能。");
+ }else{
+  delete u.plans[key];u.schemeStats.attempts++;
+  if(runtimeRandom()<v.chance){
+   u.schemeStats.success++;udChange(id,target,-45);gainInfluence(5,"連鎖策略成功");
+   // A negotiated joint opportunity becomes cheaper when rival relations deteriorate.
+   const gain=Math.min(150000,Math.max(0,Math.round((f.wealth-1000000)*.0002)));
+   if(gain>0){f.wealth-=gain;moneyIn(gain,"競合取引の獲得","策略による契約獲得");}
+   udLog(f.name+"と"+other.name+"の対立が深まり、競合取引の一部を獲得。");
+  }else{
+   u.suspicion=clamp(u.suspicion+30,0,100);changeRelation(f,-25,"策略発覚");changeRelation(other,-15,"策略発覚");udLog("策略失敗：両勢力が警戒を強化。");
+  }
+ }
+ renderAll();return true;
+}
 function udAction(type,id,target=null){
  const u=underdogState(),f=farmById(id),now=strategyWeekIndex();if(!u||!f||f.acquired||u.lastAction===now)return false;
  const cost={intel:25000,alliance:40000,mediate:30000,split:60000}[type];if(!cost||S.money<cost)return false;
@@ -201,7 +243,7 @@ function udAction(type,id,target=null){
  if(type==="split"&&(!other||other===f||other.acquired||!u.intel[id]||u.intel[id].until<now))return false;
  if(type==="alliance"&&(u.allies.includes(id)||(f.relation||0)<15))return false;
  u.lastAction=now;moneyOut(cost,"下剋上戦略",type);
- if(type==="intel"){u.intel[id]={until:now+12,weakness:f.wealth<f.debt*2?"債務":f.strength>85?"高コスト":"人材依存",strength:f.strength};gainInfluence(u.profile==="analyst"?4:2,"調査");udLog(f.name+"の経営情報を取得");}
+ if(type==="intel"){u.intel[id]={until:now+12,weakness:f.wealth<f.debt*2?"債務":f.strength>85?"高コスト":"人材依存",strength:f.strength,psychology:udPsychology(f)};gainInfluence(u.profile==="analyst"?4:2,"調査");udLog(f.name+"の経営情報を取得");}
  if(type==="mediate"){changeRelation(f,u.profile==="diplomat"?15:10,"関係改善");udLog(f.name+"との交渉を実施");}
  if(type==="alliance"){u.allies.push(id);changeRelation(f,12,"同盟締結");udLog(f.name+"と同盟を締結");}
  if(type==="split"){const chance=clamp(.35+(S.influence||0)/250+(u.profile==="diplomat"?.15:0)-f.reputation/400,.1,.8);if(runtimeRandom()<chance){udChange(id,target,-30);changeRelation(f,-8,"調略疑惑");udLog(f.name+"と"+other.name+"の関係が悪化");}else{changeRelation(f,-22,"調略失敗");u.suspicion=clamp(u.suspicion+18,0,100);udLog(f.name+"に調略が発覚");}}
@@ -209,6 +251,7 @@ function udAction(type,id,target=null){
 }
 function udTick(){
  const u=underdogState();if(!u)return;const now=strategyWeekIndex();if(now===u.lastTick)return;u.lastTick=now;
+ for(const [key,p] of Object.entries(u.plans))if(p.expires<now)delete u.plans[key];
  if(now%4!==0)return;
  const farms=S.npcFarms.filter(f=>!f.acquired);
  for(const f of farms){if(u.allies.includes(f.id)){if((f.relation||0)<0){u.allies=u.allies.filter(id=>id!==f.id);udLog(f.name+"が同盟を破棄");}else{const support=Math.min(30000,Math.max(0,f.wealth-1000000));if(support>0){f.wealth-=support;moneyIn(support,"同盟支援",f.name);}}}
@@ -229,10 +272,18 @@ function renderUnderdog(){
  const work=document.createElement("button");work.textContent="厩舎受託業務 7.5万円（出走しない週）";work.disabled=u.workWeek===now||S.horses.some(h=>horseActionState(h).raced);work.onclick=()=>{udWork();renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
-  const intel=u.intel[f.id];if(intel&&intel.until>=now){const detail=document.createElement("small");detail.textContent="調査："+intel.weakness+" / 競走力 "+intel.strength;row.append(detail);}
+  const intel=u.intel[f.id];if(intel&&intel.until>=now){const detail=document.createElement("small");detail.textContent="調査："+intel.weakness+" / 競走力 "+intel.strength;row.append(detail);if(u.profile==="diplomat"&&intel.psychology){const psych=document.createElement("div");psych.className="small";psych.textContent="心理分析：野心 "+intel.psychology.ambition+" / 警戒 "+intel.psychology.caution+" / 忠誠 "+intel.psychology.loyalty;row.append(psych);}}
   const btn=(name,type,target,disabled)=>{const b=document.createElement("button");b.textContent=name;b.disabled=disabled||!ready;b.onclick=()=>udAction(type,f.id,target);row.append(b);};
   btn("調査 2.5万","intel",null,false);btn("交渉 3万","mediate",null,false);btn("同盟 4万","alliance",null,(f.relation||0)<15||u.allies.includes(f.id));
-  for(const other of S.npcFarms.filter(x=>x.id!==f.id&&!x.acquired)){btn(other.name+"との離間 6万","split",other.id,!intel||intel.until<now);}
+  for(const other of S.npcFarms.filter(x=>x.id!==f.id&&!x.acquired)){btn(other.name+"との離間 6万","split",other.id,!intel||intel.until<now);
+   if(u.profile==="diplomat"){
+    const v=udPlanInfo(f.id,other.id);
+    for(const [type,label,disabled] of [["prepare","伏線準備 3.5万",!v?.informed||!!v?.p],["execute","連鎖策略 6.5万 ("+Math.round((v?.chance||0)*100)+"%)",!v?.informed||!v?.mature]]){
+     const b=document.createElement("button");b.textContent=other.name+"："+label;b.disabled=!ready||disabled;b.onclick=()=>udScheme(type,f.id,other.id);row.append(b);
+    }
+    if(v?.p){const status=document.createElement("small");status.textContent="準備完了まで "+Math.max(0,v.p.ready-now)+"週 / 期限 "+Math.max(0,v.p.expires-now)+"週";row.append(status);}
+   }
+  }
   wrap.append(row);
  }
  const h=document.createElement("div");h.innerHTML="<h3>勢力間関係</h3>"+S.npcFarms.flatMap((a,i)=>S.npcFarms.slice(i+1).map(b=>'<div class="small">'+esc(a.name)+' / '+esc(b.name)+'：'+udRelation(a.id,b.id)+'</div>')).join("")+"<h3>最近の情勢</h3>"+u.history.slice(-8).reverse().map(x=>'<div class="small">'+esc(x.text)+'</div>').join("");wrap.append(h);el.prepend(wrap);
@@ -259,4 +310,4 @@ autoRaceWeek=function(){
 };
 window.udWork=udWork;
 const __udRenderStrategy=renderStrategy;renderStrategy=function(){__udRenderStrategy();renderUnderdog();};
-Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation});
+Object.assign(window,{startUnderdogGame,buildUnderdogState,udAction,udTick,udRelation,udScheme,udPlanInfo});
