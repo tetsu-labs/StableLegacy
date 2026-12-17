@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import {spawn} from "node:child_process";
+import {chromium} from "playwright";
+const port=4176;
+const server=spawn(process.execPath,["scripts/qa-server.mjs",".",String(port)],{stdio:["ignore","pipe","pipe"]});
+let log="";server.stdout.on("data",d=>log+=d);server.stderr.on("data",d=>log+=d);
+let browser;
+try{
+ for(let i=0;i<100&&!log.includes("QA server");i++)await new Promise(r=>setTimeout(r,100));
+ assert.ok(log.includes("QA server"),log);
+ browser=await chromium.launch({headless:true});
+ const page=await browser.newPage();const errors=[];page.on("pageerror",e=>errors.push(String(e)));
+ await page.goto("http://127.0.0.1:"+port+"/index.html");
+ await page.waitForFunction(()=>!!window.__stableLegacyTest&&typeof window.buildUnderdogState==="function");
+ const rows=[];
+ for(const seed of [1,2,3])for(const diplomacy of [false,true]){
+  const row=await page.evaluate(({seed,diplomacy})=>{
+   const t=window.__stableLegacyTest;
+   window.resetRuntimeSeed(seed);
+   t.setState(window.buildUnderdogState("diplomat"));
+   const s=t.getState();
+   const initial={money:s.money,horses:s.horses.length,mares:s.mares.length,maxRival:Math.max(...s.npcFarms.map(f=>f.wealth))};
+   let firstWin=null,firstG1=null,firstBuyout=null,firstNegative=null,clearYear=null,minCash=s.money,actions=0;
+   for(let month=0;month<360;month++){
+    const reserve=t.weeklyOperatingCost()*12;
+    if(diplomacy&&s.money>reserve+40000){
+     const candidates=s.npcFarms.filter(f=>!f.acquired).sort((a,b)=>a.wealth-b.wealth);
+     const f=candidates.find(f=>!s.underdog.allies.includes(f.id));
+     if(f){
+      const type=f.relation>=15?"alliance":"mediate";
+      if(window.udAction(type,f.id))actions++;
+     }else if(s.influence<80&&candidates[0]&&window.udAction("intel",candidates[0].id))actions++;
+    }
+    const candidate=s.npcFarms.filter(f=>!f.acquired).sort((a,b)=>t.acquisitionPrice(a)-t.acquisitionPrice(b))[0];
+    if(candidate&&s.influence>=80&&s.money>=t.acquisitionPrice(candidate)+reserve)t.acquireFarm(candidate.id);
+    window.autoPlay(4);
+    const year=Math.floor(month/12)+1;
+    minCash=Math.min(minCash,s.money);
+    if(firstNegative===null&&s.money<0)firstNegative=month+1;
+    if(firstWin===null&&s.totalWins>0)firstWin=year;
+    if(firstG1===null&&s.totalG1>0)firstG1=year;
+    if(firstBuyout===null&&s.npcFarms.some(f=>f.acquired))firstBuyout=year;
+    if(clearYear===null&&s.underdog.victory)clearYear=year;
+   }
+   return {seed,diplomacy,initial,firstWin,firstG1,firstBuyout,firstNegative,clearYear,minCash,money:s.money,g1:s.totalG1,acquired:s.npcFarms.filter(f=>f.acquired).length,allies:s.underdog.allies.length,actions,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,errors:(s.errorLogs||[]).length+(s.errorLog||[]).length};
+  },{seed,diplomacy});
+  assert.deepEqual(row.initial,{money:1000000,horses:1,mares:0,maxRival:10000000000});
+  assert.equal(row.errors,0);
+  assert.ok(Number.isFinite(row.money));
+  rows.push(row);console.log("UNDERDOG SEED",JSON.stringify(row));
+ }
+ assert.equal(errors.length,0,errors.join("\n"));
+ const summary=[false,true].map(diplomacy=>{const group=rows.filter(r=>r.diplomacy===diplomacy);return {diplomacy,n:group.length,clearRate:group.filter(r=>r.clearYear!==null).length/group.length,g1Rate:group.filter(r=>r.g1>0).length/group.length,everNegativeRate:group.filter(r=>r.firstNegative!==null).length/group.length};});
+ console.log("UNDERDOG AUDIT",JSON.stringify({summary,rows},null,2));
+}finally{if(browser)await browser.close();server.kill("SIGTERM");}
