@@ -432,6 +432,50 @@ try{
  assert.ok(reorg.warned&&reorg.sameMonth&&reorg.failed&&reorg.workforce&&reorg.noAlliance&&reorg.boardBlocked&&reorg.suspended&&reorg.persisted&&reorg.sponsored&&reorg.ownership&&reorg.playerUnchanged&&reorg.recovered&&reorg.unlinked&&reorg.unresolved&&reorg.insufficient&&reorg.remote&&reorg.rescued&&reorg.noShares&&reorg.noRepeat&&reorg.saved&&reorg.classic);
  assert.equal(reorg.failures,1);assert.equal(reorg.amount,4000000);assert.equal(reorg.debit,4000000);assert.equal(reorg.cost,4000000);assert.equal(reorg.credit,4000000);assert.equal(reorg.ap,2);
  console.log("CORPORATE RESTRUCTURING QA",JSON.stringify(reorg));
+ // Venture racing: genuine persistent ownership, regular and autonomous entries, and conserved cash.
+ const ventureRace=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  let s=t.getState(),founder=window.udAgents().find(a=>a.role===1);
+  Object.assign(window.udNpcCareer(founder),{rank:3,experience:48,service:28,cash:6000000});founder.ambition=95;
+  const founded=window.udStartupMonth();let f=s.npcFarms.find(x=>x.startup),id=f.id;
+  const cash=f.wealth,playerCash=s.money,basePool=s.rivalPool.length;
+  const purchased=window.udNpcHorseMonth(),duplicate=!window.udNpcHorseMonth(),price=cash-f.wealth;
+  let h=window.udNpcHorseList(id)[0],hid=h.id;
+  const owned=h.rival&&h.owner===f.name&&h.npcFarmId===id&&s.rivalPool.length===basePool+1;
+  const noPlayerSubsidy=s.money===playerCash;
+  const ready=horse=>{
+   horse.age=2;horse.condition=85;horse.fatigue=0;horse.health=100;horse.injury=null;
+   for(let i=0;i<8;i++){const delta=52-ability(horse);if(Math.abs(delta)<=1)break;for(const k of ["speed","stamina","power","guts","temper"])horse[k]=Math.max(25,Math.min(99,horse[k]+delta));}
+   refreshRaces();for(const rc of currentRaces)rc.age="all";
+   return window.udNpcRaceSlot(horse);
+  };
+  let rc=ready(h),idx=currentRaces.indexOf(rc);
+  const assigned=idx>=0&&currentRaces.filter(x=>window.udNpcCanEnter(h,x)).length===1;
+  if(!assigned)throw Error("managed horse has no eligible race: "+ability(h));
+  const player=s.horses[0];player.age=2;player.condition=85;player.health=100;player.fatigue=0;
+  const registered=setRaceRegistration(idx,player.id,true,true),program=prepareRaceProgram(idx,false),entry=program?.entries.some(e=>e.id===hid&&e.owner===f.name);
+  const beforeRace=f.wealth,beforeEarnings=h.earnings;
+  const raced=window.enterRace(player.id,idx,"j5",true),stats=window.udNpcHorseStats(f);
+  const regular=!!raced&&h.races===1&&stats.starts===1&&stats.fees===40000&&f.wealth-beforeRace===h.earnings-beforeEarnings-40000;
+  const noRepeat=!window.enterRace(player.id,idx,"j5",true);
+  const saved=JSON.parse(JSON.stringify(s));t.setState(saved);s=t.getState();f=s.npcFarms.find(x=>x.id===id);h=window.udNpcHorseList(id)[0];
+  const persisted=h.id===hid&&h.races===1&&window.udNpcHorseStats(f).starts===1;
+  t.advanceDate();rc=ready(h);const beforeAuto=f.wealth,playerBefore=s.money,earnings=h.earnings;
+  const automatic=window.udAutonomousNpcRace(),aStats=window.udNpcHorseStats(f);
+  const autoResult=automatic&&aStats.starts===2&&aStats.autonomousStarts===1&&h.races===2&&f.wealth-beforeAuto===h.earnings-earnings-40000&&s.money===playerBefore;
+  const autoDuplicate=!window.udAutonomousNpcRace(),history=window.udPolitics().raceHistory.length===1;
+  const priorG1=f.g1;window.simulateNpcYear();const noFakeG1=f.g1===priorG1;
+  window.udReorgRecord(id).status="insolvent";t.advanceDate();ready(h);
+  window.udPolitics().horseMonth=-1;
+  const insolventBlocked=!currentRaces.some(rc=>window.udNpcCanEnter(h,rc)),noBuy=window.udNpcHorseMonth()&&window.udNpcHorseList(id).length===1;
+  window.udReorgRecord(id).status="normal";h.age=8;const year=s.year;while(s.year===year)t.advanceDate();
+  const retired=!s.rivalPool.some(h=>h.id===hid)&&s.rivalPool.filter(h=>!h.npcFarmId).length===30;
+  t.setState(t.defaultState());const classic=!window.udNpcHorseMonth()&&!window.udAutonomousNpcRace()&&t.getState().rivalPool.length===30;
+  return {founded,purchased,duplicate,price,owned,noPlayerSubsidy,assigned,registered,entry,regular,noRepeat,persisted,autoResult,autoDuplicate,history,noFakeG1,insolventBlocked,noBuy,retired,classic};
+ });
+ assert.ok(ventureRace.founded&&ventureRace.purchased&&ventureRace.duplicate&&ventureRace.owned&&ventureRace.noPlayerSubsidy&&ventureRace.assigned&&ventureRace.registered&&ventureRace.entry&&ventureRace.regular&&ventureRace.noRepeat&&ventureRace.persisted&&ventureRace.autoResult&&ventureRace.autoDuplicate&&ventureRace.history&&ventureRace.noFakeG1&&ventureRace.insolventBlocked&&ventureRace.noBuy&&ventureRace.retired&&ventureRace.classic);
+ assert.equal(ventureRace.price,750000);
+ console.log("VENTURE HORSE RACING QA",JSON.stringify(ventureRace));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{

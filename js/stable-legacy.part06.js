@@ -84,8 +84,9 @@ function prepareRaceProgram(idx,hidOrForce=null,force=false){
  const q=gradeQuality(rc.grade),classLevel=rc.grade==="条件戦"?Math.min(3,Math.min(...owned.map(h=>h.wins||0))):0;
  const lo=rc.grade==="条件戦"?44+classLevel*7:rc.grade==="OP"?68:rc.grade==="G3"?73:rc.grade==="G2"?78:83;
  const hi=Math.min(99,lo+14);
- let rivals=(S.rivalPool||[]).filter(x=>eligible(x,rc)&&!owned.some(h=>h.id===x.id)&&ability(x)>=lo&&ability(x)<=hi);
+ let rivals=(S.rivalPool||[]).filter(x=>eligible(x,rc)&&!owned.some(h=>h.id===x.id)&&(x.npcFarmId&&typeof udNpcCanEnter==="function"?udNpcCanEnter(x,rc):ability(x)>=lo&&ability(x)<=hi));
  for(let i=rivals.length-1;i>0;i--){const j=ri(0,i);[rivals[i],rivals[j]]=[rivals[j],rivals[i]]}
+ rivals.sort((a,b)=>Number(!!b.npcFarmId)-Number(!!a.npcFarmId));
  rivals=rivals.slice(0,12-owned.length);
  while(rivals.length<12-owned.length){
    const age=rc.age.startsWith("3")?3:ri(rc.age==="4+"?4:2,5);
@@ -135,6 +136,19 @@ function betPanelForRace(r,i){
  return `<div class="bet-box"><div class="bet-title">馬券購入 — 同一レース12頭</div><select id="betHorse${i}">${opts}</select><div class="bet-controls"><select id="betType${i}"><option value="win">単勝</option><option value="place">複勝</option></select><input id="betAmount${i}" type="number" min="100" max="100000" step="100" value="1000"><button ${isRaceCompleted(i)?"disabled":""} onclick="placeProgramBet(${i},'',document.getElementById('betHorse${i}').value,document.getElementById('betType${i}').value,document.getElementById('betAmount${i}').value)">購入</button></div>${bets.length?`<div class="small bet-pending">${bets.map(b=>`${b.horse} ${b.type==="win"?"単勝":"複勝"} ${yen(b.amount)} @${b.odds.toFixed(1)}`).join("<br>")}</div>`:""}</div>`;
 }
 function bettingSummaryHtml(){const s=S.betStats||{staked:0,returned:0,wins:0},profit=s.returned-s.staked;return `<div class="bet-summary"><div><span>累計購入</span><b>${yen(s.staked)}</b></div><div><span>累計払戻</span><b>${yen(s.returned)}</b></div><div><span>収支</span><b class="${profit>=0?"good":"bad"}">${profit>=0?"+":""}${yen(profit)}</b></div><div><span>的中</span><b>${s.wins}回</b></div></div>`}
+function recordRaceRunnerResult(x,rc,rk,earned,autonomous=false){
+     x.races=(x.races||0)+1;x.form=x.form||[];x.form.unshift(rk);x.form=x.form.slice(0,5);
+     x.earnings=(x.earnings||0)+earned;x.seasonEarnings=(x.seasonEarnings||0)+earned;
+     if(rk===1){
+       x.wins=(x.wins||0)+1;x.seasonWins=(x.seasonWins||0)+1;
+       if(["G1","G2","G3"].includes(rc.grade)){x.gradeWins=(x.gradeWins||0)+1;ensureCareerProgress(x);x.gradeWinCounts[rc.grade]=(x.gradeWinCounts[rc.grade]||0)+1}
+       if(rc.grade==="G1"){x.g1Wins=(x.g1Wins||0)+1;x.seasonG1=(x.seasonG1||0)+1;x.titles=x.titles||[];x.titles.push(rc.name)}
+     }
+     lineageResult(x,earned,rk===1,rk===1&&rc.grade==="G1");
+     if(x.rival){x.fatigue=clamp((x.fatigue||0)+ri(8,16),0,100);x.condition=clamp((x.condition||75)+ri(-5,3),45,100)}
+   if(x.npcFarmId&&typeof udRecordNpcRaceResult==="function")udRecordNpcRaceResult(x,rc,rk,earned,autonomous);
+}
+
 function enterRace(hid,idx,jockeyId=null,quiet=false){
  return safe(()=>{
    const rc=currentRaces[idx];if(!rc)return null;
@@ -149,6 +163,7 @@ function enterRace(hid,idx,jockeyId=null,quiet=false){
    }
 
    const program=prepareRaceProgram(idx,false);if(!program)return null;
+   if(typeof udNpcLiveHorse==="function"&&program.entries.some(e=>e.horse.npcFarmId&&(!udNpcLiveHorse(e.horse)||!udNpcCanEnter(udNpcLiveHorse(e.horse),rc))))return null;
    const availableJockeys=[...JOCKEYS].sort((a,b)=>b.skill-a.skill);
    const jockeyMap=new Map();
    owned.forEach((h,i)=>{
@@ -163,7 +178,7 @@ function enterRace(hid,idx,jockeyId=null,quiet=false){
      const j=jockeyMap.get(h.id);moneyOut(j.fee,"騎手料",`${j.name} / ${rc.name} / ${h.name}`);
    });
 
-   const field=program.entries.map(e=>e.horse),front=field.filter(x=>x.style==="逃げ"||x.style==="先行").length;
+   const field=program.entries.map(e=>typeof udNpcLiveHorse==="function"?udNpcLiveHorse(e.horse):e.horse),front=field.filter(x=>x.style==="逃げ"||x.style==="先行").length;
    const pace=front>=7?"ハイ":front<=4?"スロー":"平均";
    const res=field.map(x=>{
      const trip=raceTripEffect(x,field,pace,rc),j=jockeyMap.get(x.id)||JOCKEYS[ri(1,4)];
@@ -173,18 +188,7 @@ function enterRace(hid,idx,jockeyId=null,quiet=false){
    const ownedResults=owned.map(h=>({h,rank:res.findIndex(z=>z.x.id===h.id)+1,jockey:jockeyMap.get(h.id)})).sort((a,b)=>a.rank-b.rank);
    const priorRaces=new Map(owned.map(h=>[h.id,h.races||0]));
 
-   res.forEach((z,i)=>{
-     const x=z.x,rk=i+1,earned=racePayout(rk,rc.prize);
-     x.races=(x.races||0)+1;x.form=x.form||[];x.form.unshift(rk);x.form=x.form.slice(0,5);
-     x.earnings=(x.earnings||0)+earned;x.seasonEarnings=(x.seasonEarnings||0)+earned;
-     if(rk===1){
-       x.wins=(x.wins||0)+1;x.seasonWins=(x.seasonWins||0)+1;
-       if(["G1","G2","G3"].includes(rc.grade)){x.gradeWins=(x.gradeWins||0)+1;ensureCareerProgress(x);x.gradeWinCounts[rc.grade]=(x.gradeWinCounts[rc.grade]||0)+1}
-       if(rc.grade==="G1"){x.g1Wins=(x.g1Wins||0)+1;x.seasonG1=(x.seasonG1||0)+1;x.titles=x.titles||[];x.titles.push(rc.name)}
-     }
-     lineageResult(x,earned,rk===1,rk===1&&rc.grade==="G1");
-     if(x.rival){x.fatigue=clamp((x.fatigue||0)+ri(8,16),0,100);x.condition=clamp((x.condition||75)+ri(-5,3),45,100)}
-   });
+   res.forEach((z,i)=>recordRaceRunnerResult(z.x,rc,i+1,racePayout(i+1,rc.prize)));
 
    let totalPlayerPrize=0;
    ownedResults.forEach(({h,rank,jockey})=>{

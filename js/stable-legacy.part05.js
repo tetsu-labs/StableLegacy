@@ -38,14 +38,15 @@ function simulateNpcYear(){
   if(typeof udInsolvent==="function"&&udInsolvent(n)){n.seasonG1=0;continue;}
   const plan=npcBudgetPlan(n),opening=Math.max(0,Number(n.wealth)||0);
   const chance=clamp((n.strength-50)/50+Math.min(opening,50000000)/80000000,.10,.86);
-  let wins=0;for(const race of CALENDAR)if(runtimeRandom()<chance*.16)wins++;
+  const liveRacing=!!(n.startup&&typeof underdogState==="function"&&underdogState());
+  let wins=0;if(!liveRacing)for(const race of CALENDAR)if(runtimeRandom()<chance*.16)wins++;
   const revenue=Math.max(0,Math.round(1800000+n.reputation*26000+wins*9000000+ri(-900000,900000)));
   const expense=plan.operating+plan.investment;
   n.wealth=opening+revenue-expense;
-  n.g1=(n.g1||0)+wins;n.seasonG1=wins;
+  if(liveRacing){n.lastSeasonG1=n.seasonG1||0;n.seasonG1=0;}else{n.g1=(n.g1||0)+wins;n.seasonG1=wins;}
   n.reputation=clamp(n.reputation+wins*4+ri(-2,2)+(n.acquired?1:0),10,99);
   n.strength=clamp(n.strength+ri(-2,1)+Math.min(4,Math.floor(plan.investment/1000000))-(plan.policy==="再建"?1:0),45,95);
-  n.best=wins?horseName():n.best;n.distress=n.wealth<4500000;
+  n.best=!liveRacing&&wins?horseName():n.best;n.distress=n.wealth<4500000;
   const entry={year:S.year-1,policy:plan.policy,opening,revenue,operating:plan.operating,investment:plan.investment,profit:revenue-expense,closing:n.wealth};
   n.managementHistory=[...(Array.isArray(n.managementHistory)?n.managementHistory:[]),entry].slice(-30);
   if(n.acquired&&wins>0)gainInfluence(1,`${n.name}のG1実績`);
