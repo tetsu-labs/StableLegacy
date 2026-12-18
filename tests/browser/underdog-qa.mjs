@@ -308,6 +308,55 @@ try{
  assert.equal(npcCareer.firmCount,npcCareer.initialFarms+1);assert.equal(npcCareer.agentCount,npcCareer.initialAgents+2);
  assert.equal(npcCareer.capital,5000000);assert.equal(npcCareer.fee,6000000);assert.ok(npcCareer.price>=8000000);
  console.log("NPC CAREER AND STARTUP QA",JSON.stringify(npcCareer));
+ // Governance contests: a delayed vote, player backing, ownership conservation, and stable startup identity.
+ const board=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest,reset=()=>t.setState(window.buildUnderdogState("diplomat"));
+  const prepare=(f,trust=70,staff=65)=>{
+   const members=window.udAgents().filter(a=>a.farmId===f.id),old=members.find(a=>a.role===0),workers=members.filter(a=>a.role!==0);
+   for(const a of workers){const j=window.udNpcCareer(a);j.rank=2;j.experience=16;j.faction="改革派";a.ambition=75;}
+   workers[0].ambition=95;window.udPolitics().factions[f.id]={tension:65};
+   const e=window.udEconomy(f);e.trust=trust;e.staff=staff;return {old,next:workers[0]};
+  };
+  const advance=()=>{for(let i=0;i<4;i++)t.advanceDate();};
+  reset();let s=t.getState(),f=s.npcFarms[0],{old,next}=prepare(f);
+  const oldId=old.id,nextId=next.id,oldRole=next.role,amount=f.wealth,agentCount=window.udAgents().length;
+  f.playerEquity=20;const pc=window.udCareer();pc.rank=1;pc.employer=f.id;window.udNpcCareer(old).cash=123456;window.udNpcCareer(next).cash=234567;
+  const opened=window.udBoardMonth(),pending=window.udBoardInfo(f.id).pending,early=!window.udBoardMonth();
+  window.udTravel("office");const noTrust=!window.udBoardSupport(f.id,"reform");window.udPerson(next).trust=40;
+  window.udTravel("home");const remote=!window.udBoardSupport(f.id,"reform");window.udTravel("office");
+  const opening=s.money,influence=s.influence;
+  const backed=window.udBoardSupport(f.id,"reform"),cost=opening-s.money,ap=window.udLife().spent;
+  const repeat=!window.udBoardSupport(f.id,"management"),score=window.udBoardInfo(f.id).score;
+  const snapshot=JSON.parse(JSON.stringify(s));t.setState(snapshot);s=t.getState();f=s.npcFarms[0];
+  const persisted=window.udBoardInfo(f.id).pending?.backing==="reform";
+  advance();const voted=window.udBoardMonth(),result=window.udBoardInfo(f.id),again=!window.udBoardMonth();
+  old=window.udAgents().find(a=>a.id===oldId);next=window.udAgents().find(a=>a.id===nextId);
+  const exchanged=next.role===0&&old.role===oldRole&&window.udNpcCareer(next).rank===4&&window.udNpcCareer(old).rank===2;
+  const conserved=f.wealth===amount&&f.playerEquity===20&&!f.acquired&&window.udNpcCareer(old).cash===123456&&window.udNpcCareer(next).cash===234567;
+  const unique=window.udAgents().length===agentCount&&window.udAgents().filter(a=>a.farmId===f.id&&a.role===0).length===1;
+  const rewarded=s.influence===influence+3&&f.relation===12,supervisor=window.udCareerInfo().employer?.id===f.id&&window.udCareerInfo().trust===40;
+  reset();s=t.getState();f=s.npcFarms[0];({old,next}=prepare(f,55,65));window.udPerson(old).trust=40;
+  window.udBoardMonth();window.udTravel("office");const defended=window.udBoardSupport(f.id,"management");
+  advance();window.udBoardMonth();const rejected=window.udBoardInfo(f.id).lastResult?.passed===false&&old.role===0&&next.role!==0;
+  // A takeover by the player cancels a pending internal contest without changing the CEO.
+  reset();s=t.getState();f=s.npcFarms[0];({old,next}=prepare(f,40,40));window.udBoardMonth();f.acquired=true;advance();window.udBoardMonth();
+  const cancelled=window.udBoardRecord(f.id).pending===null&&old.role===0;
+  // A startup retains its historical founder, even after another executive wins the vote.
+  reset();s=t.getState();f=s.npcFarms[0];let founder=window.udAgents().find(a=>a.farmId===f.id&&a.role===1);
+  const cj=window.udNpcCareer(founder);Object.assign(cj,{rank:3,experience:48,service:28,cash:6000000});founder.ambition=95;
+  const founded=window.udStartupMonth(),venture=s.npcFarms.find(x=>x.startup),founderId=venture?.founderId;
+  if(!venture)throw Error("startup not created");
+  ({old,next}=prepare(venture,40,40));const before=window.udAgents().length;
+  window.udBoardMonth();advance();window.udBoardMonth();
+  const startupSwap=venture.founderId===founderId&&next.role===0&&old.id===founderId&&old.role!==0&&window.udAgents().length===before&&window.udAgents().filter(a=>a.farmId===venture.id&&a.role===0).length===1;
+  const startupSaved=JSON.parse(JSON.stringify(s));t.setState(startupSaved);
+  const startupRestored=window.udAgents().length===before&&window.udBoardInfo(venture.id).incumbent===next.id;
+  t.setState(t.defaultState());const classic=!window.udBoardMonth()&&!window.udBoardSupport(f.id,"reform");
+  return {opened,pending:!!pending,early,noTrust,remote,backed,cost,ap,repeat,score,persisted,voted,passed:result.lastResult?.passed,again,exchanged,conserved,unique,rewarded,supervisor,cooldown:result.cooldown,defended,rejected,cancelled,founded,startupSwap,startupRestored,classic};
+ });
+ assert.ok(board.opened&&board.pending&&board.early&&board.noTrust&&board.remote&&board.backed&&board.repeat&&board.persisted&&board.voted&&board.passed&&board.again&&board.exchanged&&board.conserved&&board.unique&&board.rewarded&&board.supervisor&&board.defended&&board.rejected&&board.cancelled&&board.founded&&board.startupSwap&&board.startupRestored&&board.classic);
+ assert.equal(board.cost,100000);assert.equal(board.ap,2);assert.equal(board.score,62);assert.equal(board.cooldown,24);
+ console.log("BOARD GOVERNANCE QA",JSON.stringify(board));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
@@ -338,11 +387,11 @@ try{
     if(firstBuyout===null&&s.npcFarms.some(f=>f.acquired))firstBuyout=year;
     if(clearYear===null&&s.underdog.victory)clearYear=year;
    }
-   return {seed,diplomacy,initial,startups:s.npcFarms.filter(f=>f.startup).length,npcPromotions:window.udAgents().reduce((sum,a)=>sum+window.udNpcCareer(a).promotions,0),firstWin,firstG1,firstBuyout,firstNegative,clearYear,minCash,money:s.money,g1:s.totalG1,acquired:s.npcFarms.filter(f=>f.acquired).length,allies:s.underdog.allies.length,actions,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,errors:(s.errorLogs||[]).length+(s.errorLog||[]).length};
+   return {seed,diplomacy,initial,startups:s.npcFarms.filter(f=>f.startup).length,npcPromotions:window.udAgents().reduce((sum,a)=>sum+window.udNpcCareer(a).promotions,0),boardVotes:Object.values(window.udPolitics().boards||{}).reduce((sum,b)=>sum+b.votes,0),boardChanges:Object.values(window.udPolitics().boards||{}).reduce((sum,b)=>sum+b.changes,0),uniqueManagers:s.npcFarms.every(f=>window.udAgents().filter(a=>a.farmId===f.id&&a.role===0).length===1),firstWin,firstG1,firstBuyout,firstNegative,clearYear,minCash,money:s.money,g1:s.totalG1,acquired:s.npcFarms.filter(f=>f.acquired).length,allies:s.underdog.allies.length,actions,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,errors:(s.errorLogs||[]).length+(s.errorLog||[]).length};
   },{seed,diplomacy});
   assert.deepEqual(row.initial,{money:1000000,horses:1,mares:0,maxRival:10000000000});
   assert.equal(row.errors,0);
-  assert.ok(Number.isFinite(row.money));assert.ok(row.startups<=3&&row.npcPromotions>=0);
+  assert.ok(Number.isFinite(row.money));assert.ok(row.startups<=3&&row.npcPromotions>=0);assert.ok(row.boardVotes>=row.boardChanges&&row.uniqueManagers);
   rows.push(row);console.log("UNDERDOG SEED",JSON.stringify(row));
  }
  assert.equal(errors.length,0,errors.join("\n"));

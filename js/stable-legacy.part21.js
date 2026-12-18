@@ -424,7 +424,7 @@ function udAgents(){
  const w=udWorld();if(!w)return [];
  if(!Array.isArray(w.agents))w.agents=[];
  for(const f of S.npcFarms)for(let i=0;i<UD_NPC_ROLES.length;i++){
-  if(i===0&&f.founderId&&w.agents.some(a=>a.id===f.founderId&&a.farmId===f.id&&a.role===0))continue;
+  if(i===0&&f.founderId&&w.agents.some(a=>a.farmId===f.id&&a.role===0))continue;
   const id=f.id+":"+i;if(w.agents.some(a=>a.id===id))continue;
   const seed=Array.from(id).reduce((n,ch)=>(n*31+ch.charCodeAt(0))>>>0,7);
   w.agents.push({id,farmId:f.id,name:f.name+" "+UD_NPC_ROLES[i],role:i,ambition:35+seed%61,caution:30+(seed>>>8)%66,location:"home",action:"待機",lastWeek:-1,actions:0});
@@ -861,7 +861,7 @@ function udPoliticsTick(){
  udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udNpcCareerMonth();udLaborMonth();udStartupMonth();}
+ if(now%4===0){udFactionMonth();udNpcCareerMonth();udLaborMonth();udStartupMonth();udBoardMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
@@ -882,7 +882,7 @@ function renderUdPolitics(container){
  const h=document.createElement("h3");h.textContent="企業内派閥・人材市場";section.append(h);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
-  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");section.append(line);
+  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);section.append(line);
  }
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
@@ -966,3 +966,102 @@ function udStartupMonth(){
  return true;
 }
 Object.assign(window,{udPoliticsTick,udNpcCareer,udNpcCareerInfo,udNpcCareerMonth,udFoundingCheck,udStartupMonth});
+
+/* Board contests: leadership is separate from equity and corporate ownership. */
+function udBoardRecord(id){
+ const p=udPolitics();if(!p)return null;
+ if(!p.boards||typeof p.boards!=="object")p.boards={};
+ return p.boards[id]||(p.boards[id]={pending:null,cooldown:-1,changes:0,votes:0,lastResult:null});
+}
+function udBoardCandidate(f,id=null){
+ if(!f||f.acquired)return null;
+ return udAgents().filter(a=>a.farmId===f.id&&a.role!==0&&udJob(a).faction==="改革派"&&udNpcCareer(a).rank>=2&&udNpcCareer(a).experience>=12&&(!id||a.id===id))
+  .sort((a,b)=>udNpcCareer(b).rank-udNpcCareer(a).rank||b.ambition-a.ambition||a.id.localeCompare(b.id))[0]||null;
+}
+function udBoardInfo(id){
+ const f=farmById(id),p=udPolitics();if(!p||!f||f.acquired)return null;
+ const r=udBoardRecord(id),i=udFactionInfo(id),e=udEconomy(f),now=strategyWeekIndex(),pending=r.pending;
+ const incumbent=udAgents().find(a=>a.farmId===id&&a.role===0);
+ const candidate=udBoardCandidate(f,pending?.candidate||null);
+ // Staff faction weight plus independent board confidence. These are simulated
+ // voting points, not shareholder equity percentages.
+ const base=clamp(i.support+clamp((70-e.trust)*.5,-15,20)+clamp((65-e.staff)*.25,-8,10),0,100);
+ const bonus=pending?.backing==="reform"?12:pending?.backing==="management"?-12:0;
+ const score=clamp(Math.round(base+bonus),0,100);
+ return {incumbent:incumbent?.id||null,candidate:candidate?.id||null,support:i.support,tension:i.tension,score,pending:pending?{...pending}:null,
+  cooldown:Math.max(0,r.cooldown-now),changes:r.changes,votes:r.votes,lastResult:r.lastResult};
+}
+function udBoardSupportCheck(id,side){
+ const p=udPolitics(),w=udWorld(),v=udBoardInfo(id),now=strategyWeekIndex();
+ if(!p||!v||!["reform","management"].includes(side))return "対象外";
+ if(w.location!=="office")return "企業本社へ移動";
+ if(!v.pending||v.pending.ready<now||v.pending.backing)return "投票前・一度だけ支援可能";
+ if(!v.candidate||v.incumbent!==v.pending.incumbent)return "候補者・経営者が変更済み";
+ if(p.actionWeek===now||!udCanSpend(2))return "週次行動制限";
+ if(S.money<100000)return "支援費10万円が必要";
+ const ally=udAgents().some(a=>a.farmId===id&&udPerson(a).trust>=35&&(side==="reform"?udJob(a).faction==="改革派":udJob(a).faction==="経営派"));
+ return ally?"":"支持派閥の信頼35が必要";
+}
+function udBoardSupport(id,side){
+ if(udBoardSupportCheck(id,side))return false;
+ const p=udPolitics(),r=udBoardRecord(id);
+ r.pending.backing=side;p.actionWeek=strategyWeekIndex();udSpend(2);moneyOut(100000,"派閥支援",farmById(id).name);
+ udLog(farmById(id).name+"："+(side==="reform"?"改革派":"経営派")+"を支援。");
+ renderAll();autosaveGame("board-support");return true;
+}
+function udBoardSwap(f,old,next){
+ const from=udNpcCareer(old),to=udNpcCareer(next),p=udPolitics(),now=strategyWeekIndex(),role=next.role;
+ // Both people keep stable IDs, savings, experience, and their corporate employer.
+ // The founder ID, player shareholding and the acquisition ledger are unchanged.
+ old.role=role;from.rank=2;from.service=0;from.since=now;from.faction="改革派";from.pressure=10;
+ old.location=role===1?"stable":"office";old.action="経営者退任";
+ const oldSocial=udPerson(old);oldSocial.loyalty=35;oldSocial.contact=false;oldSocial.interest=role===1?"競走実績":"報酬";
+ next.role=0;to.rank=4;to.service=0;to.since=now;to.faction="経営派";to.pressure=0;to.promotions++;
+ next.location="office";next.action="経営者就任";
+ const newSocial=udPerson(next);newSocial.loyalty=78;newSocial.contact=false;newSocial.interest="経営権";
+ delete p.plans[old.id];delete p.plans[next.id];
+ const e=udEconomy(f);e.trust=clamp(e.trust+5,0,100);e.staff=clamp(e.staff-2,0,100);
+ p.factions[f.id]={tension:20};udPoliticalLog(f.name+"：経営者交代。"+old.name+" → "+next.name);
+}
+function udBoardMonth(){
+ const p=udPolitics(),now=strategyWeekIndex(),month=Math.floor(now/4);
+ if(!p||p.boardMonth===month)return false;p.boardMonth=month;
+ for(const f of S.npcFarms){
+  const r=udBoardRecord(f.id);
+  if(f.acquired){r.pending=null;continue;}
+  const v=udBoardInfo(f.id);
+  if(r.pending){
+   if(now<r.pending.ready)continue;
+   const dispute=r.pending,old=udAgents().find(a=>a.id===dispute.incumbent&&a.farmId===f.id&&a.role===0),next=udBoardCandidate(f,dispute.candidate);
+   const passed=!!(old&&next&&v.tension>=35&&v.score>=56);
+   r.pending=null;r.votes++;r.cooldown=now+24;
+   if(passed){udBoardSwap(f,old,next);r.changes++;}
+   else{p.factions[f.id]={tension:Math.max(0,v.tension-15)};udPoliticalLog(f.name+"：経営者の続投が決定。");}
+   const won=!!dispute.backing&&(passed===(dispute.backing==="reform"));
+   if(dispute.backing){
+    changeRelation(f,won?12:-8,won?"派閥支援成功":"派閥支援失敗");
+    if(won)gainInfluence(3,"経営権争奪で支持派勝利");
+   }
+   r.lastResult={week:now,passed,score:v.score,incumbent:dispute.incumbent,candidate:dispute.candidate,backing:dispute.backing,won};
+   continue;
+  }
+  if(now<r.cooldown||v.tension<40||v.support<25||v.score<40||!v.incumbent||!v.candidate)continue;
+  r.pending={incumbent:v.incumbent,candidate:v.candidate,opened:now,ready:now+4,backing:null};
+  udPoliticalLog(f.name+"：改革派が経営者交代を提案。4週後に採決。");
+ }
+ return true;
+}
+function renderUdBoard(line,f){
+ const v=udBoardInfo(f.id);if(!v)return;
+ const boss=udAgents().find(a=>a.id===v.incumbent),candidate=udAgents().find(a=>a.id===v.candidate);
+ const status=document.createElement("div");status.className="small";
+ status.textContent="現経営者："+(boss?.name||"不在")+(v.pending?" / 交代案："+(candidate?.name||"候補離脱")+" / 改革派票見込 "+v.score+" / 56点必要 / 採決まで "+Math.max(0,v.pending.ready-strategyWeekIndex())+"週"+(v.pending.backing?" / 支援済み":""):v.cooldown?" / 次の審議まで "+v.cooldown+"週":"");
+ if(v.lastResult)status.textContent+=" / 前回："+(v.lastResult.passed?"交代":"続投");
+ line.append(status);
+ if(v.pending&&udWorld().location==="office"){
+  for(const [side,label] of [["reform","改革派支援 10万円"],["management","経営派支援 10万円"]]){
+   const reason=udBoardSupportCheck(f.id,side),b=document.createElement("button");b.textContent=label+(reason?"（"+reason+"）":"");b.disabled=!!reason;b.onclick=()=>udBoardSupport(f.id,side);line.append(b);
+  }
+ }
+}
+Object.assign(window,{udBoardInfo,udBoardRecord,udBoardSupportCheck,udBoardSupport,udBoardMonth});
