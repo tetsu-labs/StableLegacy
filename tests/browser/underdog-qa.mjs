@@ -357,6 +357,45 @@ try{
  assert.ok(board.opened&&board.pending&&board.early&&board.noTrust&&board.remote&&board.backed&&board.repeat&&board.persisted&&board.voted&&board.passed&&board.again&&board.exchanged&&board.conserved&&board.unique&&board.rewarded&&board.supervisor&&board.defended&&board.rejected&&board.cancelled&&board.founded&&board.startupSwap&&board.startupRestored&&board.classic);
  assert.equal(board.cost,100000);assert.equal(board.ap,2);assert.equal(board.score,62);assert.equal(board.cooldown,24);
  console.log("BOARD GOVERNANCE QA",JSON.stringify(board));
+ // Loyalty: staged rival offers, retention, insider leaks, payroll exit and saved warnings.
+ const loyalty=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest,reset=()=>t.setState(window.buildUnderdogState("diplomat")),advance=n=>{for(let i=0;i<n;i++)t.advanceDate();};
+  const hire=()=>{
+   const a=window.udAgents().find(a=>a.role===1),social=window.udPerson(a);
+   social.contact=true;social.trust=50;social.loyalty=40;a.location="stable";window.udTravel("stable");
+   if(!window.udPoach(a.id))throw Error("hire failed");advance(8);return a;
+  };
+  reset();let s=t.getState(),a=hire(),id=a.id,social=window.udPerson(a);
+  social.trust=10;social.loyalty=20;a.ambition=95;
+  const opened=window.udLoyaltyMonth(),v=window.udLoyaltyInfo(id),pending=!!v.pending,duplicate=!window.udLoyaltyMonth();
+  const before=s.money,agentCount=window.udAgents().length,savings=window.udNpcCareer(a).cash;
+  const snapshot=JSON.parse(JSON.stringify(s));t.setState(snapshot);s=t.getState();a=window.udAgents().find(a=>a.id===id);
+  const persisted=!!window.udLoyaltyInfo(id).pending;
+  advance(4);const offer=window.udLoyaltyInfo(id).offer,firm=s.npcFarms.find(f=>f.id===offer),assets=firm.wealth;
+  const resolved=window.udLoyaltyMonth(),r=window.udLoyaltyRecord(id);
+  const moved=a.farmId===offer&&r.departures===1&&window.udNpcCareer(a).rank===2;
+  const fee=assets-firm.wealth,paid=window.udNpcCareer(a).cash-savings,playerUnchanged=s.money===before,unique=window.udAgents().length===agentCount;
+  const noRepeat=!window.udLoyaltyMonth();
+  reset();s=t.getState();a=hire();id=a.id;social=window.udPerson(a);social.trust=35;social.loyalty=40;a.ambition=80;
+  window.udLoyaltyMonth();const warn=!!window.udLoyaltyInfo(id).pending;window.udTravel("home");const remote=!window.udRetention(id);
+  window.udTravel("office");const cash=s.money,savedCash=window.udNpcCareer(a).cash,retained=window.udRetention(id),cost=cash-s.money,bonus=window.udNpcCareer(a).cash-savedCash;
+  const blockedAgain=!window.udRetention(id);advance(4);window.udLoyaltyMonth();
+  const stayed=a.farmId==="@player"&&window.udLoyaltyRecord(id).retained===1&&!window.udLoyaltyInfo(id).pending;
+  reset();s=t.getState();a=window.udAgents().find(a=>a.role===1);id=a.id;social=window.udPerson(a);social.contact=true;social.trust=40;a.location="office";window.udTravel("office");
+  const consulted=window.udTalk(id,"consult"),f=s.npcFarms.find(f=>f.id===a.farmId),other=s.npcFarms.find(x=>x!==f);
+  const sourced=s.underdog.intel[f.id]?.sourceAgent===id;s.underdog.intel[other.id]={until:9999};
+  social.loyalty=80;a.caution=90;s.underdog.suspicion=40;window.udPolitics().plans[id]={farmId:f.id,ready:0,expires:9999};
+  const oldRelation=f.relation;window.udLoyaltyMonth();const leakWarning=!!window.udLoyaltyInfo(id).pending;
+  advance(4);window.udLoyaltyMonth();
+  const leaked=!social.contact&&window.udLoyaltyRecord(id).leaks===1&&!window.udPolitics().plans[id]&&!s.underdog.intel[f.id]&&!!s.underdog.intel[other.id]&&s.underdog.suspicion===55&&f.relation===oldRelation-12;
+  social.trust=50;social.loyalty=40;a.location="office";const cooldown=!window.udTalk(id,"offer");advance(12);const restoredOffer=window.udTalk(id,"offer");
+  reset();s=t.getState();a=hire();id=a.id;s.money=0;const unpaid=window.udStaffTick()&&a.farmId==="@free"&&window.udLoyaltyRecord(id).last?.kind==="給与未払い"&&s.money===0;
+  t.setState(t.defaultState());const classic=!window.udLoyaltyMonth()&&!window.udRetention(id);
+  return {opened,pending,duplicate,persisted,resolved,moved,fee,paid,playerUnchanged,unique,noRepeat,warn,remote,retained,cost,bonus,blockedAgain,stayed,consulted,sourced,leakWarning,leaked,cooldown,restoredOffer,unpaid,classic};
+ });
+ assert.ok(loyalty.opened&&loyalty.pending&&loyalty.duplicate&&loyalty.persisted&&loyalty.resolved&&loyalty.moved&&loyalty.playerUnchanged&&loyalty.unique&&loyalty.noRepeat&&loyalty.warn&&loyalty.remote&&loyalty.retained&&loyalty.blockedAgain&&loyalty.stayed&&loyalty.consulted&&loyalty.sourced&&loyalty.leakWarning&&loyalty.leaked&&loyalty.cooldown&&loyalty.restoredOffer&&loyalty.unpaid&&loyalty.classic);
+ assert.equal(loyalty.fee,180000);assert.equal(loyalty.paid,180000);assert.equal(loyalty.cost,120000);assert.equal(loyalty.bonus,120000);
+ console.log("NPC LOYALTY QA",JSON.stringify(loyalty));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
