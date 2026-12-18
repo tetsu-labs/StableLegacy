@@ -600,6 +600,67 @@ try{
  });
  assert.ok(multiGeneration);
 
+ // Macro economy: cyclic markets, real operating cashflows and one-time counterparty failures.
+ const macroEconomy=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest,reset=()=>t.setState(window.buildUnderdogState("diplomat")),advance=()=>{for(let i=0;i<4;i++)t.advanceDate();};
+  reset();let s=t.getState(),[f,g]=s.npcFarms;
+  for(const a of s.npcFarms){a.wealth=20000000;a.debt=0;}
+  let m=window.udMacro();const basePrize=raceCard("G1",1600,"芝",10000000).prize;
+  window.resetRuntimeSeed(777);const baseHorse=makeMarketHorse().startPrice,baseCash=f.wealth,player=s.money;
+  m.originMonth=Math.floor(strategyWeekIndex()/4)-12;
+  const boom=window.udMacroMonth()&&m.phase==="好景気"&&m.demand>100&&m.horse>100&&m.prize>100&&m.credit>100&&f.wealth>baseCash;
+  const duplicate=!window.udMacroMonth();
+  const boomPrize=raceCard("G1",1600,"芝",10000000).prize;
+  window.resetRuntimeSeed(777);const boomHorse=makeMarketHorse().startPrice;
+  const marketUp=boomPrize>basePrize&&boomHorse>baseHorse&&basePrize===10000000&&s.money===player;
+  const boomReserve=window.udMacroReserve(8000000),boomRate=window.udMacroLoanRate(.08),boomCash=f.wealth;
+  advance();m.originMonth=Math.floor(strategyWeekIndex()/4)-36;
+  const recession=window.udMacroMonth()&&m.phase==="不況"&&m.demand<100&&m.credit<85&&f.wealth<boomCash;
+  const downPrize=raceCard("G1",1600,"芝",10000000).prize;
+  window.resetRuntimeSeed(777);const downHorse=makeMarketHorse().startPrice;
+  const marketDown=downPrize<basePrize&&downHorse<baseHorse&&window.udMacroReserve(8000000)>boomReserve&&window.udMacroLoanRate(.08)>boomRate;
+  s.money=100000000;s.influence=100;f.debt=18000000;
+  const creditDenied=!window.offerNpcLoan(f.id,1000000);f.debt=0;
+  const loan=window.offerNpcLoan(f.id,1000000),creditLoan=loan&&loan.rate>.08&&loan.principal===1000000;
+  // A bankrupt partner pushes a weak but solvent company over the threshold.
+  reset();s=t.getState();[f,g]=s.npcFarms;for(const a of s.npcFarms){a.wealth=20000000;a.debt=0;}
+  f.wealth=100000;g.wealth=2150000;window.udChange(f.id,g.id,100);
+  const fr=window.udReorgRecord(f.id);fr.status="insolvent";fr.failures=1;fr.review=strategyWeekIndex()+1000;
+  m=window.udMacro();m.originMonth=Math.floor(strategyWeekIndex()/4)-36;
+  window.udMacroMonth();const entry=m.last.entries.find(x=>x.farmId===g.id),shock=entry?.contagion===120000&&g.wealth<2000000&&m.last.contagion>=120000;
+  window.udReorgMonth();const warned=window.udReorgInfo(g.id).status==="watch";
+  advance();window.udMacroMonth();const noDouble=m.last.entries.find(x=>x.farmId===g.id)?.contagion===0;window.udReorgMonth();
+  const cascade=window.udInsolvent(g);
+  const save=JSON.parse(JSON.stringify(s));t.setState(save);s=t.getState();m=window.udMacro();
+  const persisted=m.history.length===2&&m.exposures[g.id+"|"+f.id]===1&&!window.udMacroMonth();
+  // Default conversion cannot exceed the unallocated share float.
+  reset();s=t.getState();[f,g]=s.npcFarms;const h=udStake(f);h.own=20;f.playerEquity=20;h.partners[g.id]=30;
+  window.udCapitalBook().targets[f.id]={[s.npcFarms[2].id]:{pct:45,spent:1000000,mode:"hostile"}};
+  f.wealth=1000000;f.debt=5000000;
+  const d={farmId:f.id,principal:5000000,rate:.08,due:strategyWeekIndex(),status:"active"};s.strategy.loans.push(d);
+  strategyTick();const equity=d.equity===5&&d.unconvertedPrincipal>0&&f.playerEquity===25&&window.udCapitalFloat(f)===0;
+  const d2={farmId:f.id,principal:2000000,rate:.08,due:strategyWeekIndex(),status:"active"};f.debt=2000000;s.strategy.loans.push(d2);strategyTick();
+  const noFloat=d2.status==="lost"&&d2.equity===0&&f.playerEquity===25;
+  t.setState(t.defaultState());const classic=window.udMacro()===null&&!window.udMacroMonth()&&raceCard("G1",1600,"芝",10000000).prize===10000000;
+  return {boom,duplicate,marketUp,recession,marketDown,creditDenied,creditLoan,shock,warned,noDouble,cascade,persisted,equity,noFloat,classic};
+ });
+ assert.ok(macroEconomy.boom&&macroEconomy.duplicate&&macroEconomy.marketUp&&macroEconomy.recession&&macroEconomy.marketDown&&macroEconomy.creditDenied&&macroEconomy.creditLoan&&macroEconomy.shock&&macroEconomy.warned&&macroEconomy.noDouble&&macroEconomy.cascade&&macroEconomy.persisted&&macroEconomy.equity&&macroEconomy.noFloat&&macroEconomy.classic,JSON.stringify(macroEconomy));
+ console.log("MACRO ECONOMY QA",JSON.stringify(macroEconomy));
+ const longCycle=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState(),phases=new Set();let min=Infinity,max=0;
+  for(let i=0;i<96;i++){
+   // Isolate the cycle from bankruptcy feedback, which is tested above.
+   for(const f of s.npcFarms){f.wealth=Math.max(f.wealth,15000000);f.debt=0;}
+   window.udMacroMonth();const m=window.udMacro();phases.add(m.phase);min=Math.min(min,m.demand);max=Math.max(max,m.demand);
+   if(m.credit<60||m.credit>120||m.prize<85||m.prize>110||m.horse<70||m.horse>120)return false;
+   for(let j=0;j<4;j++)t.advanceDate();
+  }
+  return {phases:phases.size,min,max,history:window.udMacro().history.length};
+ });
+ assert.ok(longCycle.phases===4&&longCycle.min<=85&&longCycle.max>=112&&longCycle.history===60);
+ console.log("96 MONTH MACRO QA",JSON.stringify(longCycle));
+
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{

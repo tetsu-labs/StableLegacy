@@ -280,7 +280,7 @@ acquisitionPrice=function(f){
  const base=__udAcquisitionPrice(f),u=underdogState();if(!u||!f||f.acquired)return base;
  const e=udEconomy(f);
  const discount=clamp((70-e.trust)*.005+(70-e.staff)*.003,0,.35);
- return Math.max(8000000,Math.round(base*(1-discount)/100000)*100000);
+ return Math.max(8000000,Math.round(base*(1-discount)*udMacroFactor("horse")/100000)*100000);
 };
 // Minority investments and negotiated joint control in the fictional corporate market.
 function udStake(f){
@@ -864,7 +864,7 @@ function udPoliticsTick(){
  udAutonomousNpcRace();udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udHorseMarketMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();udGenerationRecruitMonth();}
+ if(now%4===0){udMacroMonth();udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udHorseMarketMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();udGenerationRecruitMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
@@ -888,7 +888,7 @@ function renderUdPolitics(container){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
   line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);renderUdReorg(line,f);renderUdNpcHorses(line,f);renderUdCapital(line,f,false);section.append(line);
  }
- renderUdHorseMarket(section);renderUdGeneration(section);
+ renderUdHorseMarket(section);renderUdGeneration(section);renderUdMacro(section);
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
  for(const a of staff){const line=document.createElement("div");line.textContent=a.name+" / "+UD_NPC_ROLES[a.role]+" ";const b=document.createElement("button");b.textContent="契約解除";b.disabled=udWorld().location!=="office"||p.actionWeek===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udReleaseStaff(a.id);line.append(b);renderUdLoyalty(line,a);section.append(line);}
@@ -1195,7 +1195,7 @@ function udReorgSponsor(f){
  // One-level governance groups. A parent cannot simultaneously become a subsidiary.
  if(S.npcFarms.some(b=>!b.acquired&&(p.reorg?.[b.id]?.parent===f.id||udCapitalController(b.id)===f.id)))return null;
  const candidates=S.npcFarms.filter(b=>b!==f&&!b.acquired&&!udInsolvent(b)&&!udReorgCritical(b)&&!p.reorg?.[b.id]?.parent&&!udCapitalController(b.id)&&(!udCapitalController(f.id)||udCapitalController(f.id)===b.id)&&
-  b.wealth>=20000000+amount&&(r.parent===b.id||S.npcFarms.filter(c=>!c.acquired&&p.reorg?.[c.id]?.parent===b.id).length<2))
+  b.wealth>=udMacroReserve(20000000)+amount&&(r.parent===b.id||S.npcFarms.filter(c=>!c.acquired&&p.reorg?.[c.id]?.parent===b.id).length<2))
   .sort((a,b)=>(a.id===r.parent?-1:b.id===r.parent?1:0)||udRelation(f.id,b.id)-udRelation(f.id,a.id)||b.wealth-a.wealth||String(a.id).localeCompare(String(b.id)));
  return candidates[0]||null;
 }
@@ -1386,7 +1386,7 @@ function udCapitalQuote(buyerId,targetId){
  const pct=Math.min(10,limit-old,udCapitalFloat(target));
  if(pct<=0)return null;
  const price=Math.max(100000,Math.ceil(acquisitionPrice(target)*pct/100*(hostile?1.2:1)));
- const reserve=Math.max(8000000,Math.ceil(buyer.wealth*.25),(buyer.debt||0)+2000000);
+ const reserve=Math.max(udMacroReserve(8000000),Math.ceil(buyer.wealth*.25),(buyer.debt||0)+2000000);
  if(buyer.wealth-price<reserve)return null;
  return {buyerId,targetId,mode,pct,price,old,score:(old?100+old:0)+(friendly?rel:-rel)+(target.startup?15:0)};
 }
@@ -1477,7 +1477,7 @@ function udHorseMarketValue(h,reason){
  const ageFactor=h.age<=3?1:h.age<=5?.8:.55;
  const skill=Math.max(0,ability(h)-35),base=350000+skill*30000+Math.min(2500000,(h.earnings||0)*.08)+(h.g1Wins||0)*400000;
  const health=clamp((h.health??100)/100,.5,1),discount=reason==="資金難"?.75:1;
- return Math.max(200000,Math.round(clamp(base*ageFactor*health*discount,200000,12000000)/10000)*10000);
+ return Math.max(200000,Math.round(clamp(base*ageFactor*health*discount*udMacroFactor("horse"),200000,12000000)/10000)*10000);
 }
 function udHorseMarketQuote(hid){
  const h=S.rivalPool?.find(x=>x.id===hid),reason=h&&udHorseMarketReason(h);
@@ -1487,7 +1487,7 @@ function udHorseMarketQuote(hid){
  for(const f of S.npcFarms){
   if(f===seller||f.acquired||udInsolvent(f)||udReorgCritical(f)||udNpcHorseList(f.id).length>=UD_NPC_HORSE_LIMIT||h.age>7)continue;
   // Buyer values speed, age, and racing potential, while protecting payroll.
-  const cashFloor=Math.max(2500000,(f.debt||0)+1000000,Math.ceil(f.wealth*.2));
+  const cashFloor=Math.max(udMacroReserve(2500000),(f.debt||0)+1000000,Math.ceil(f.wealth*.2));
   const budget=Math.min(f.wealth-cashFloor,Math.floor(f.wealth*.25));
   const fit=clamp(1+(ability(h)-f.strength)*.006+(f.reputation-50)*.003+(h.age<=3?.12:0),.8,1.5);
   // The discount on a distressed listing may attract more bidders without
@@ -1624,3 +1624,78 @@ function renderUdGeneration(section){
  }
 }
 Object.assign(window,{udNpcAge,udGenerationBook,udGenerationYear,udGenerationRecruitMonth});
+
+/* Persistent macro economy. A 48-month demand cycle is moderated by observed
+   leverage and business failures. No use of the racing RNG or retroactive
+   price changes; cash effects are booked once per month. */
+function udMacro(){
+ const p=udPolitics();if(!p)return null;
+ if(!p.macro||typeof p.macro!=="object")p.macro={originMonth:Math.floor(strategyWeekIndex()/4),month:-1,demand:100,horse:100,prize:100,credit:100,phase:"平常",history:[],exposures:{},last:null};
+ return p.macro;
+}
+function udMacroFactor(key){
+ const m=udMacro();return m&&Number.isFinite(m[key])?m[key]/100:1;
+}
+function udMacroReserve(base){return Math.ceil(base/Math.max(.6,udMacroFactor("credit")));}
+function udMacroLoanAllowed(f,amount){
+ const m=udMacro();if(!m)return true;
+ if(udInsolvent(f))return false;
+ return m.credit>=85||(f.debt||0)+amount<=Math.max(1000000,f.wealth*.65*m.credit/100);
+}
+function udMacroLoanRate(base){return clamp(base+(100-(udMacro()?.credit??100))*.0008,.025,.15);}
+function udMacroDebtEquity(f,wanted){
+ const u=underdogState();
+ if(!u)return Math.max(0,Math.min(wanted,80-(f.playerEquity||0)));
+ const stake=udStake(f),own=Math.max(stake.own||0,f.playerEquity||0),actual=Math.max(0,Math.min(wanted,80-own,udCapitalFloat(f)));
+ // Keep both existing player ownership fields synchronized even for migrated saves.
+ f.playerEquity=own;stake.own=own+actual;return actual;
+}
+function udMacroMonth(){
+ const m=udMacro(),month=Math.floor(strategyWeekIndex()/4);if(!m||m.month===month)return false;
+ m.month=month;
+ const farms=S.npcFarms,independent=farms.filter(f=>!f.acquired),count=Math.max(1,independent.length);
+ const insolvent=independent.filter(f=>udInsolvent(f)),weak=independent.filter(f=>!udInsolvent(f)&&udReorgCritical(f));
+ const leverage=independent.reduce((sum,f)=>sum+Math.min(1,(f.debt||0)/Math.max(1000000,f.wealth||0)),0)/count;
+ const cycle=22*Math.sin(2*Math.PI*(month-m.originMonth)/48);
+ const stress=(insolvent.length+weak.length*.5)/count;
+ const old=m.phase;
+ m.demand=clamp(Math.round(100+cycle-18*stress-9*leverage),65,122);
+ m.horse=clamp(Math.round(100+(m.demand-100)*.85),70,120);
+ m.prize=clamp(Math.round(100+(m.demand-100)*.4),85,110);
+ m.credit=clamp(Math.round(100+(m.demand-100)*1.15-12*stress),60,120);
+ m.phase=m.demand>=112?"好景気":m.demand<=85?"不況":m.demand>=100?"拡大":"減速";
+ let income=0,losses=0,contagion=0,links=0;const entries=[];
+ for(const f of farms){
+  if(udInsolvent(f))continue;
+  // External sponsor demand and operating shortfalls, not player subsidies.
+  const delta=Math.round((m.demand-100)*(f.startup||f.managedRacing?2500:4500));
+  const applied=delta>=0?delta:-Math.min(Math.max(0,f.wealth),-delta);
+  f.wealth+=applied;if(applied>=0)income+=applied;else losses-=applied;
+  let shock=0;
+  for(const failed of insolvent){
+   if(f===failed)continue;
+   const stake=(udCapitalStakes(failed.id)[f.id]?.pct||0)+(udCapitalStakes(f.id)[failed.id]?.pct||0);
+   if(udRelation(f.id,failed.id)<40&&stake<20&&!udGroupLinked(f,failed))continue;
+   const key=f.id+"|"+failed.id,number=Math.max(1,udReorgRecord(failed.id).failures||0);
+   if((m.exposures[key]||0)>=number)continue;
+   m.exposures[key]=number;
+   const cost=Math.min(Math.max(0,f.wealth),120000+Math.min(180000,stake*3000));
+   f.wealth-=cost;shock+=cost;contagion+=cost;links++;
+  }
+  if(applied||shock)entries.push({farmId:f.id,operating:applied,contagion:shock});
+ }
+ m.last={month,demand:m.demand,horse:m.horse,prize:m.prize,credit:m.credit,phase:m.phase,insolvent:insolvent.length,weak:weak.length,income,losses,contagion,links,entries};
+ m.history.push(m.last);m.history=m.history.slice(-60);
+ if(old!==m.phase)udPoliticalLog("競馬景気："+m.phase+"（需要 "+m.demand+" / 信用 "+m.credit+"）。");
+ if(contagion)udPoliticalLog("連鎖損失：取引先の破綻 "+links+"件から "+yen(contagion)+" の損失。");
+ return true;
+}
+function renderUdMacro(section){
+ const m=udMacro();if(!m)return;
+ const title=document.createElement("h3");title.textContent="競馬業界の景気";section.append(title);
+ const line=document.createElement("div");line.className="small";
+ line.textContent=m.phase+" / 需要 "+m.demand+" / 馬価 "+m.horse+" / 賞金 "+m.prize+" / 信用 "+m.credit+"（平常時100）";section.append(line);
+ if(m.last){const d=document.createElement("div");d.className="small";d.textContent="前月：スポンサー増収 "+yen(m.last.income)+" / 営業損失 "+yen(m.last.losses)+" / 連鎖損失 "+yen(m.last.contagion)+" / 停止企業 "+m.last.insolvent+"社";section.append(d);}
+ const history=document.createElement("div");history.className="small";history.textContent="直近の需要指数： "+m.history.slice(-6).map(e=>e.demand).join(" → ");section.append(history);
+}
+Object.assign(window,{udMacro,udMacroFactor,udMacroMonth,udMacroLoanAllowed,udMacroLoanRate,udMacroReserve,udMacroDebtEquity});
