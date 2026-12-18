@@ -863,7 +863,7 @@ function udPoliticsTick(){
  udAutonomousNpcRace();udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();}
+ if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udHorseMarketMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
@@ -887,6 +887,7 @@ function renderUdPolitics(container){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
   line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);renderUdReorg(line,f);renderUdNpcHorses(line,f);renderUdCapital(line,f,false);section.append(line);
  }
+ renderUdHorseMarket(section);
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
  for(const a of staff){const line=document.createElement("div");line.textContent=a.name+" / "+UD_NPC_ROLES[a.role]+" ";const b=document.createElement("button");b.textContent="契約解除";b.disabled=udWorld().location!=="office"||p.actionWeek===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udReleaseStaff(a.id);line.append(b);renderUdLoyalty(line,a);section.append(line);}
@@ -1275,7 +1276,7 @@ Object.assign(window,{udReorgInfo,udReorgRecord,udReorgMonth,udInsolvent,udReorg
 const UD_NPC_HORSE_LIMIT=2,UD_NPC_HORSE_PRICE=750000,UD_NPC_HORSE_UPKEEP=60000,UD_NPC_RACE_FEE=40000;
 function udNpcHorseOwner(h){
  if(!h?.npcFarmId||!underdogState())return null;
- const f=farmById(h.npcFarmId);return f?.startup?f:null;
+ const f=farmById(h.npcFarmId);return f&&(f.startup||f.managedRacing)?f:null;
 }
 function udNpcHorseStats(f){
  if(!f.raceStats||typeof f.raceStats!=="object")f.raceStats={purchases:0,purchaseCost:0,upkeep:0,starts:0,wins:0,prizes:0,fees:0,autonomousStarts:0};
@@ -1285,12 +1286,12 @@ function udNpcHorseList(id){return (S.rivalPool||[]).filter(h=>h.npcFarmId===id)
 function udNpcHorseMonth(){
  const p=udPolitics(),now=strategyWeekIndex(),month=Math.floor(now/4);if(!p||p.horseMonth===month)return false;
  p.horseMonth=month;
- for(const f of S.npcFarms.filter(f=>f.startup&&!udInsolvent(f))){
+ for(const f of S.npcFarms.filter(f=>(f.startup||f.managedRacing)&&!udInsolvent(f))){
   const stats=udNpcHorseStats(f),roster=udNpcHorseList(f.id),upkeep=roster.length*UD_NPC_HORSE_UPKEEP;
   if(f.wealth>=1000000+upkeep){f.wealth-=upkeep;stats.upkeep+=upkeep;}
   else continue;
-  if(roster.length>=UD_NPC_HORSE_LIMIT||f.wealth<2000000+UD_NPC_HORSE_PRICE)continue;
-  const h=mkRival(2,clamp(f.strength+6,52,78));h.owner=f.name;h.npcFarmId=f.id;h.npcLastRaceWeek=-1;h.condition=Math.max(78,h.condition);
+  if((!f.startup&&roster.length>0)||roster.length>=UD_NPC_HORSE_LIMIT||f.wealth<2000000+UD_NPC_HORSE_PRICE)continue;
+  const h=mkRival(2,clamp(f.strength+6,52,78));h.owner=f.name;h.npcFarmId=f.id;h.npcLastRaceWeek=-1;h.npcAcquiredWeek=now;h.condition=Math.max(78,h.condition);
   f.wealth-=UD_NPC_HORSE_PRICE;stats.purchases++;stats.purchaseCost+=UD_NPC_HORSE_PRICE;
   S.rivalPool.push(h);lineageBirth(h);udPoliticalLog(f.name+"：競走馬 "+h.name+" を "+yen(UD_NPC_HORSE_PRICE)+" で取得。");
  }
@@ -1332,12 +1333,12 @@ function udAutonomousNpcRace(){
  for(let i=0;i<res.length;i++){const h=res[i].h,earned=racePayout(i+1,rc.prize);recordRaceRunnerResult(h,rc,i+1,earned,true);if(h.npcFarmId)rows.push({id:h.id,name:h.name,farmId:h.npcFarmId,rank:i+1,earned});}
  S.completedRaceEvents=S.completedRaceEvents||{};S.completedRaceEvents[raceEventKey(idx)]={at:Date.now(),race:rc.name,autonomous:true,ownedHorseIds:[]};
  if(!Array.isArray(p.raceHistory))p.raceHistory=[];p.raceHistory.push({week:now,race:rc.name,grade:rc.grade,entries:rows});p.raceHistory=p.raceHistory.slice(-30);
- udPoliticalLog("NPC競走："+rc.name+" / 新興企業 "+rows.length+"頭出走。");return true;
+ udPoliticalLog("NPC競走："+rc.name+" / NPC企業 "+rows.length+"頭出走。");return true;
 }
 function renderUdNpcHorses(line,f){
- if(!f.startup)return;
+ if(!f.startup&&!f.managedRacing)return;
  const roster=udNpcHorseList(f.id),stats=udNpcHorseStats(f),d=document.createElement("div");d.className="small";
- d.textContent="保有競走馬 "+roster.length+"/"+UD_NPC_HORSE_LIMIT+"頭 / 実出走 "+stats.starts+" / 勝利 "+stats.wins+" / 獲得賞金 "+yen(stats.prizes);
+ d.textContent="保有競走馬 "+roster.length+"/"+UD_NPC_HORSE_LIMIT+"頭 / 実出走 "+stats.starts+" / 勝利 "+stats.wins+" / 獲得賞金 "+yen(stats.prizes)+" / 移籍取得 "+(stats.transferIn||0)+"頭 / 売却 "+(stats.transferOut||0)+"頭";
  line.append(d);
  for(const h of roster){const row=document.createElement("div");row.className="small";row.textContent=h.name+" "+h.age+"歳 / 能力 "+ability(h)+" / "+h.wins+"勝 / "+yen(h.earnings);line.append(row);}
  const latest=udPolitics().raceHistory?.slice().reverse().find(e=>e.entries.some(x=>x.farmId===f.id));if(latest){const row=document.createElement("div");row.className="small";row.textContent="最新NPC競走："+latest.race+" / "+latest.entries.filter(x=>x.farmId===f.id).map(x=>x.name+" "+x.rank+"着").join(" / ");line.append(row);}
@@ -1445,3 +1446,87 @@ function renderUdCapital(line,f,actions){
  for(const [id] of stakes){const q=udCapitalBuyoutQuote(f.id,id);if(!q)continue;const b=document.createElement("button");b.textContent=(farmById(id)?.name||id)+" 持分 "+q.pct+"% 買取 "+yen(q.price);b.disabled=udWorld().location!=="office"||!udCanSpend(1)||underdogState().lastAction===strategyWeekIndex()||(S.influence||0)<25||S.money<q.price;b.onclick=()=>udCapitalBuyout(f.id,id);line.append(b);}
 }
 Object.assign(window,{udCapitalBook,udCapitalStakes,udCapitalTotal,udCapitalFloat,udCapitalController,udCapitalQuote,udCapitalMonth,udCapitalBuyoutQuote,udCapitalBuyout,acquireFarm});
+
+/* Persistent horse transfer market: a single monthly clearing auction, no
+   duplication of horse identity, cash, wins or lineage. */
+const UD_HORSE_TRANSFER_HOLD=8;
+function udHorseMarket(){
+ const p=udPolitics();if(!p)return null;
+ if(!p.horseMarket||typeof p.horseMarket!=="object")p.horseMarket={month:-1,history:[],last:null};
+ return p.horseMarket;
+}
+function udHorseMarketLocked(h){
+ // Programs can be serialized copies of the horse: never change the owner
+ // while a current-week published race card still refers to it.
+ return Object.values(S.racePrograms||{}).some(p=>p.turn===turnKey()&&p.entries?.some(e=>e.id===h.id));
+}
+function udHorseMarketReason(h){
+ const f=udNpcHorseOwner(h),now=strategyWeekIndex();
+ if(!f||f.acquired||h.retired||h.age>7||udHorseMarketLocked(h))return null;
+ const distress=udInsolvent(f)||udReorgCritical(f)||f.wealth<3500000;
+ if(!distress&&now-(h.npcAcquiredWeek??f.foundingWeek??now)<UD_HORSE_TRANSFER_HOLD)return null;
+ if(distress)return "資金難";
+ if(h.age>=5)return "世代交代";
+ const roster=udNpcHorseList(f.id);
+ if(roster.length>=UD_NPC_HORSE_LIMIT&&roster.some(x=>x!==h&&ability(x)>=ability(h)+5))return "戦力整理";
+ if((h.races||0)>=5&&(h.wins||0)/(h.races||1)<.2)return "成績不振";
+ return null;
+}
+function udHorseMarketValue(h,reason){
+ const ageFactor=h.age<=3?1:h.age<=5?.8:.55;
+ const skill=Math.max(0,ability(h)-35),base=350000+skill*30000+Math.min(2500000,(h.earnings||0)*.08)+(h.g1Wins||0)*400000;
+ const health=clamp((h.health??100)/100,.5,1),discount=reason==="資金難"?.75:1;
+ return Math.max(200000,Math.round(clamp(base*ageFactor*health*discount,200000,12000000)/10000)*10000);
+}
+function udHorseMarketQuote(hid){
+ const h=S.rivalPool?.find(x=>x.id===hid),reason=h&&udHorseMarketReason(h);
+ if(!reason)return null;
+ const seller=udNpcHorseOwner(h),reserve=udHorseMarketValue(h,reason);
+ const bids=[];
+ for(const f of S.npcFarms){
+  if(f===seller||f.acquired||udInsolvent(f)||udReorgCritical(f)||udNpcHorseList(f.id).length>=UD_NPC_HORSE_LIMIT||h.age>7)continue;
+  // Buyer values speed, age, and racing potential, while protecting payroll.
+  const cashFloor=Math.max(2500000,(f.debt||0)+1000000,Math.ceil(f.wealth*.2));
+  const budget=Math.min(f.wealth-cashFloor,Math.floor(f.wealth*.25));
+  const fit=clamp(1+(ability(h)-f.strength)*.006+(f.reputation-50)*.003+(h.age<=3?.12:0),.8,1.5);
+  // The discount on a distressed listing may attract more bidders without
+  // granting unlimited money or forcing the buyer to overpay.
+  const valuation=udHorseMarketValue(h,"通常")*fit;
+  const bid=Math.floor(Math.min(budget,valuation)/10000)*10000;
+  if(bid>=reserve)bids.push({farmId:f.id,bid});
+ }
+ bids.sort((a,b)=>b.bid-a.bid||String(a.farmId).localeCompare(String(b.farmId)));
+ const price=bids.length?Math.min(bids[0].bid,Math.max(reserve,(bids[1]?.bid||0)+10000)):null;
+ return {horseId:h.id,horse:h.name,sellerId:seller.id,reason,reserve,bids,price};
+}
+function udHorseMarketMonth(){
+ const m=udHorseMarket(),now=strategyWeekIndex(),month=Math.floor(now/4);if(!m||m.month===month)return false;
+ m.month=month;
+ const offers=S.rivalPool.filter(h=>h.npcFarmId).map(h=>udHorseMarketQuote(h.id)).filter(Boolean);
+ offers.sort((a,b)=>Number(b.reason==="資金難")-Number(a.reason==="資金難")||Number(!!b.bids.length)-Number(!!a.bids.length)||b.reserve-a.reserve||a.horseId.localeCompare(b.horseId));
+ const q=offers.find(o=>o.bids.length);
+ m.last={week:now,listed:offers.length,withBids:offers.filter(o=>o.bids.length).length,deal:null};
+ if(!q)return false;
+ const h=S.rivalPool.find(x=>x.id===q.horseId),seller=farmById(q.sellerId),buyer=farmById(q.bids[0].farmId),price=q.price;
+ // Only the winning bid is settled; the horse remains the same live object.
+ if(!h||!seller||!buyer||!Number.isFinite(price)||buyer.wealth<price)return false;
+ buyer.wealth-=price;seller.wealth+=price;buyer.managedRacing=true;
+ const ss=udNpcHorseStats(seller),bs=udNpcHorseStats(buyer);
+ ss.transferOut=(ss.transferOut||0)+1;ss.saleRevenue=(ss.saleRevenue||0)+price;
+ bs.transferIn=(bs.transferIn||0)+1;bs.purchases++;bs.purchaseCost+=price;
+ h.npcFarmId=buyer.id;h.owner=buyer.name;h.npcAcquiredWeek=now;
+ const deal={...q,week:now,buyerId:buyer.id,price};
+ m.last.deal=deal;m.history.push(deal);m.history=m.history.slice(-60);
+ udPoliticalLog("競走馬移籍："+h.name+" / "+seller.name+" → "+buyer.name+" / "+yen(price)+"（"+q.bids.length+"社入札・"+q.reason+"）");
+ return true;
+}
+function renderUdHorseMarket(section){
+ const m=udHorseMarket();if(!m)return;
+ const heading=document.createElement("h3");heading.textContent="NPC競走馬移籍市場";section.append(heading);
+ const status=document.createElement("div");status.className="small";status.textContent=m.last?"直近市場：出品 "+m.last.listed+"頭 / 入札成立候補 "+m.last.withBids+"頭":"次回の月次市場で企業が入札します。";section.append(status);
+ for(const e of m.history.slice(-5).reverse()){
+  const row=document.createElement("div");row.className="small";
+  row.textContent=e.horse+" / "+(farmById(e.sellerId)?.name||e.sellerId)+" → "+(farmById(e.buyerId)?.name||e.buyerId)+" / "+yen(e.price)+" / "+e.bids.length+"社入札 / "+e.reason;section.append(row);
+ }
+}
+Object.assign(window,{udHorseMarket,udHorseMarketReason,udHorseMarketValue,udHorseMarketQuote,udHorseMarketMonth});

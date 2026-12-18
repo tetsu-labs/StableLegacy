@@ -38,7 +38,7 @@ function simulateNpcYear(){
   if(typeof udInsolvent==="function"&&udInsolvent(n)){n.seasonG1=0;continue;}
   const plan=npcBudgetPlan(n),opening=Math.max(0,Number(n.wealth)||0);
   const chance=clamp((n.strength-50)/50+Math.min(opening,50000000)/80000000,.10,.86);
-  const liveRacing=!!(n.startup&&typeof underdogState==="function"&&underdogState());
+  const liveRacing=!!((n.startup||n.managedRacing)&&typeof underdogState==="function"&&underdogState());
   let wins=0;if(!liveRacing)for(const race of CALENDAR)if(runtimeRandom()<chance*.16)wins++;
   const revenue=Math.max(0,Math.round(1800000+n.reputation*26000+wins*9000000+ri(-900000,900000)));
   const expense=plan.operating+plan.investment;
@@ -154,3 +154,4 @@ function eligible(h,rc){
  return true
 }
 function styleFit(style,pace){if(pace==="ハイ")return style==="差し"||style==="追込"?1.06:style==="逃げ"?.93:.99;if(pace==="スロー")return style==="逃げ"||style==="先行"?1.06:style==="追込"?.94:.99;return 1}
+

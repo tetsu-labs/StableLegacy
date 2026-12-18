@@ -510,6 +510,46 @@ try{
  assert.ok(capitalMarket.friendly&&capitalMarket.duplicate&&capitalMarket.linked&&capitalMarket.capped&&capitalMarket.hostile&&capitalMarket.control&&capitalMarket.float&&capitalMarket.distribution&&capitalMarket.noDirect&&capitalMarket.noCycle&&capitalMarket.persisted&&capitalMarket.remote&&capitalMarket.bought&&capitalMarket.balanced&&capitalMarket.freed&&capitalMarket.once&&capitalMarket.classic);
  assert.equal(capitalMarket.ap,1);
  console.log("NPC CAPITAL MARKET QA",JSON.stringify(capitalMarket));
+ // Horse transfers: competitive bids, conserved cash, persistent identity and future race proceeds.
+ const horseMarket=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  let s=t.getState(),founder=window.udAgents().find(a=>a.role===1);
+  Object.assign(window.udNpcCareer(founder),{rank:3,experience:48,service:28,cash:6000000});founder.ambition=95;
+  window.udStartupMonth();let seller=s.npcFarms.find(f=>f.startup),sid=seller.id;
+  window.udNpcHorseMonth();let h=window.udNpcHorseList(sid)[0],hid=h.id;
+  const notPremature=!window.udHorseMarketReason(h);
+  Object.assign(h,{races:6,wins:2,g1Wins:1,earnings:3000000,form:[2,1,3],age:3});
+  const totalHorses=s.rivalPool.length,player=s.money,identity=JSON.stringify([h.id,h.sire,h.dam,h.races,h.wins,h.earnings,h.form,h.g1Wins]);
+  seller.wealth=1000000;window.udReorgRecord(sid).status="insolvent";
+  const other=s.npcFarms.filter(f=>f!==seller);
+  for(const f of other){f.wealth=20000000;f.debt=0;f.reputation=75;f.strength=55;}
+  other[0].wealth=1000000;window.udReorgRecord(other[1].id).status="insolvent";
+  s.racePrograms={test:{turn:turnKey(),entries:[{id:hid}]}};
+  const locked=!window.udHorseMarketQuote(hid);s.racePrograms={};
+  const q=window.udHorseMarketQuote(hid),buyers=q?.bids||[],eligible=buyers.length>=2&&!buyers.some(x=>[other[0].id,other[1].id].includes(x.farmId));
+  const bid=buyers[0],bidder=s.npcFarms.find(f=>f.id===bid.farmId),bidderId=bidder.id;
+  const allCash=s.npcFarms.reduce((sum,f)=>sum+f.wealth,0),sellerCash=seller.wealth,buyerCash=bidder.wealth;
+  const sold=window.udHorseMarketMonth(),once=!window.udHorseMarketMonth();
+  const price=q.price,clearing=price<=bid.bid&&price>=q.reserve&&price===Math.min(bid.bid,Math.max(q.reserve,buyers[1].bid+10000));
+  const balanced=seller.wealth-sellerCash===price&&buyerCash-bidder.wealth===price&&s.npcFarms.reduce((sum,f)=>sum+f.wealth,0)===allCash&&s.money===player;
+  const sameHorse=s.rivalPool.length===totalHorses&&s.rivalPool.find(x=>x.id===hid)===h&&JSON.stringify([h.id,h.sire,h.dam,h.races,h.wins,h.earnings,h.form,h.g1Wins])===identity&&h.npcFarmId===bidderId&&h.owner===bidder.name&&bidder.managedRacing&&window.udNpcHorseList(sid).length===0;
+  const stats=window.udNpcHorseStats(bidder).transferIn===1&&window.udNpcHorseStats(seller).transferOut===1&&window.udNpcHorseStats(seller).saleRevenue===price&&window.udNpcHorseStats(bidder).purchaseCost===price;
+  const save=JSON.parse(JSON.stringify(s));t.setState(save);s=t.getState();seller=s.npcFarms.find(f=>f.id===sid);let buyer=s.npcFarms.find(f=>f.id===bidderId);h=window.udNpcHorseList(bidderId)[0];
+  const persisted=h.id===hid&&window.udHorseMarket().history.length===1&&window.udHorseMarket().last.deal.buyerId===bidderId&&!window.udHorseMarketMonth();
+  const noFlip=!window.udHorseMarketReason(h);
+  const oldSeller=seller.wealth,oldBuyer=buyer.wealth,oldG1=buyer.g1;
+  const payout=window.udRecordNpcRaceResult(h,{grade:"G1"},1,500000);
+  const proceeds=payout&&buyer.wealth-oldBuyer===460000&&seller.wealth===oldSeller&&buyer.g1===oldG1+1&&!window.udRecordNpcRaceResult(h,{grade:"G1"},1,500000);
+  const g1=buyer.g1;window.simulateNpcYear();const noFakeG1=buyer.g1===g1;
+  // With a full stable, the buyer cannot bid on another horse.
+  seller.wealth=1000000;let second=mkRival(3,65);second.npcFarmId=sid;second.owner=seller.name;s.rivalPool.push(second);
+  let filler=mkRival(3,65);filler.npcFarmId=bidderId;filler.owner=buyer.name;s.rivalPool.push(filler);
+  const capacity=!window.udHorseMarketQuote(second.id)?.bids.some(x=>x.farmId===bidderId);
+  t.setState(t.defaultState());const classic=!window.udHorseMarketMonth()&&window.udHorseMarket()===null;
+  return {notPremature,locked,eligible,sold,once,clearing,balanced,sameHorse,stats,persisted,noFlip,proceeds,noFakeG1,capacity,classic};
+ });
+ assert.ok(horseMarket.notPremature&&horseMarket.locked&&horseMarket.eligible&&horseMarket.sold&&horseMarket.once&&horseMarket.clearing&&horseMarket.balanced&&horseMarket.sameHorse&&horseMarket.stats&&horseMarket.persisted&&horseMarket.noFlip&&horseMarket.proceeds&&horseMarket.noFakeG1&&horseMarket.capacity&&horseMarket.classic);
+ console.log("NPC HORSE TRANSFER QA",JSON.stringify(horseMarket));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
