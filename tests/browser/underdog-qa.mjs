@@ -550,6 +550,56 @@ try{
  });
  assert.ok(horseMarket.notPremature&&horseMarket.locked&&horseMarket.eligible&&horseMarket.sold&&horseMarket.once&&horseMarket.clearing&&horseMarket.balanced&&horseMarket.sameHorse&&horseMarket.stats&&horseMarket.persisted&&horseMarket.noFlip&&horseMarket.proceeds&&horseMarket.noFakeG1&&horseMarket.capacity&&horseMarket.classic);
  console.log("NPC HORSE TRANSFER QA",JSON.stringify(horseMarket));
+ // Human generations: stable archived IDs, internal succession and funded replacements.
+ const generation=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  let s=t.getState(),[f,g]=s.npcFarms, fid=f.id,gid=g.id;
+  let agents=window.udAgents(),boss=agents.find(a=>a.farmId===fid&&a.role===0),candidate=agents.find(a=>a.farmId===fid&&a.role===1),older=agents.find(a=>a.farmId===fid&&a.role===2),external=agents.find(a=>a.farmId===gid&&a.role===0);
+  const bossId=boss.id,candidateId=candidate.id,olderId=older.id,externalId=external.id;
+  const initialAge=window.udNpcAge(boss),initial=initialAge>=45&&initialAge<=58&&window.udNpcAge(candidate)>=25;
+  for(const a of [boss,older,external])a.birthYear=s.year-64;
+  Object.assign(window.udNpcCareer(candidate),{rank:3,experience:60,service:40,cash:1234567});window.udPerson(candidate).loyalty=80;
+  f.playerEquity=20;udStake(f).own=20;window.udCapitalBook().targets[fid]={[gid]:{pct:30,spent:1000000,mode:"alliance"}};
+  const founder=f.founderId,horseCount=window.udNpcHorseList(fid).length;
+  window.udPolitics().plans[olderId]={farmId:fid,expires:100000};
+  s.underdog.intel[fid]={sourceAgent:olderId,until:100000};
+  window.udLoyaltyRecord(olderId).pending={kind:"contact",ready:100000};
+  window.udBoardRecord(fid).pending={incumbent:bossId,candidate:candidateId,ready:100000};
+  s.month=12;s.week=4;const previous=s.year,oldCount=agents.length;
+  t.advanceDate();
+  const book=window.udGenerationBook(),active=window.udAgents(),archive=window.udWorld().agents;
+  const annual=s.year===previous+1&&book.year===s.year&&book.retirements===3&&book.successions===2&&!window.udGenerationYear();
+  const retired=[bossId,olderId,externalId].every(id=>archive.some(a=>a.id===id&&a.retired&&window.udNpcAge(a)===65)&&!active.some(a=>a.id===id));
+  const successor=active.find(a=>a.id===candidateId),internal=successor?.role===0&&successor.farmId===fid&&window.udNpcCareer(successor).rank===4&&window.udNpcCareer(successor).cash===1234567&&f.lastSuccession.to===candidateId;
+  const newBoss=active.find(a=>a.farmId===gid&&a.role===0),outside=newBoss&&newBoss.id!==externalId&&g.lastSuccession.method==="外部後継者";
+  const clean=!window.udPolitics().plans[olderId]&&!s.underdog.intel[fid]&&!window.udLoyaltyRecord(olderId).pending&&!window.udBoardRecord(fid).pending&&!udTalk(olderId,"meet");
+  const equity=f.playerEquity===20&&window.udCapitalTotal(fid)===30&&f.founderId===founder&&window.udNpcHorseList(fid).length===horseCount;
+  f.wealth=10000000;const cash=f.wealth,player=s.money;
+  const recruits=window.udGenerationRecruitMonth(),sameMonth=!window.udGenerationRecruitMonth();
+  const hired=window.udAgents().filter(a=>a.farmId===fid&&a.role!==0),funded=recruits&&hired.length===2&&cash-f.wealth===300000&&s.money===player&&hired.every(a=>a.generation===2&&window.udNpcAge(a)<35);
+  const unique=new Set(window.udWorld().agents.map(a=>a.id)).size===window.udWorld().agents.length&&window.udAgents().length===oldCount;
+  const snapshot=JSON.parse(JSON.stringify(s));t.setState(snapshot);s=t.getState();f=s.npcFarms.find(x=>x.id===fid);
+  const saved=window.udGenerationBook().successions===2&&window.udWorld().agents.find(a=>a.id===bossId).retired&&f.lastSuccession.to===candidateId&&!window.udGenerationYear()&&!window.udGenerationRecruitMonth();
+  t.setState(t.defaultState());const classic=!window.udGenerationYear()&&!window.udGenerationRecruitMonth()&&window.udGenerationBook()===null;
+  return {initial,annual,retired,internal,outside,clean,equity,funded,sameMonth,unique,saved,classic};
+ });
+ assert.ok(generation.initial&&generation.annual&&generation.retired&&generation.internal&&generation.outside&&generation.clean&&generation.equity&&generation.funded&&generation.sameMonth&&generation.unique&&generation.saved&&generation.classic,JSON.stringify(generation));
+ console.log("NPC GENERATIONAL SUCCESSION QA",JSON.stringify(generation));
+ const multiGeneration=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest;t.setState(window.buildUnderdogState("diplomat"));
+  const s=t.getState();
+  for(let i=0;i<80;i++){
+   s.month=12;s.week=4;t.advanceDate();
+   // Isolate succession from insolvency: fund each employer's recruitment reserve.
+   for(const f of s.npcFarms)f.wealth=Math.max(f.wealth,10000000);
+   window.udGenerationRecruitMonth();
+   const active=window.udAgents(),all=window.udWorld().agents;
+   if(active.some(a=>window.udNpcAge(a)>=65)||s.npcFarms.some(f=>active.filter(a=>a.farmId===f.id&&a.role===0).length!==1)||new Set(all.map(a=>a.id)).size!==all.length)return false;
+  }
+  const g=window.udGenerationBook();return g.retirements>=20&&g.successions>=5&&g.recruits>=20&&window.udAgents().length===s.npcFarms.length*3;
+ });
+ assert.ok(multiGeneration);
+
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{

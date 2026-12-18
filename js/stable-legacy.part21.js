@@ -429,7 +429,8 @@ function udAgents(){
   const seed=Array.from(id).reduce((n,ch)=>(n*31+ch.charCodeAt(0))>>>0,7);
   w.agents.push({id,farmId:f.id,name:f.name+" "+UD_NPC_ROLES[i],role:i,ambition:35+seed%61,caution:30+(seed>>>8)%66,location:"home",action:"待機",lastWeek:-1,actions:0});
  }
- return w.agents;
+ for(const a of w.agents)udNpcAge(a);
+ return w.agents.filter(a=>!a.retired);
 }
 // Personal relationships are distinct from corporate diplomacy.
 function udPerson(a){
@@ -781,7 +782,7 @@ function udLaborMonth(){
  return false;
 }
 function udPoachCheck(a){
- const p=udPolitics(),w=udWorld();if(!p||!a||!w)return "対象外";
+ const p=udPolitics(),w=udWorld();if(!p||!a||a.retired||!w)return "対象外";
  const social=udPerson(a),f=farmById(a.farmId);
  if(a.role===0||a.farmId===UD_PLAYER_EMPLOYER||(!f&&a.farmId!==UD_FREE_AGENT)||f?.acquired)return "対象外";
  if(a.location!==w.location)return "同じ施設で交渉";
@@ -863,7 +864,7 @@ function udPoliticsTick(){
  udAutonomousNpcRace();udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udHorseMarketMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();}
+ if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udHorseMarketMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();udGenerationRecruitMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
@@ -871,7 +872,7 @@ window.udTick=udTick;
 function renderUdPoliticsPerson(line,a){
  const social=udPerson(a),j=udJob(a),career=udNpcCareerInfo(a);
  const details=document.createElement("div");details.className="small";
- details.textContent="所属："+udEmployerName(a)+" / "+career.title+(social.trust>=15?" / "+j.faction+" / 経験 "+career.experience+"週":"")+(career.founder?" / 創業者":"");line.append(details);
+ details.textContent="所属："+udEmployerName(a)+" / "+udNpcAge(a)+"歳 / "+career.title+(social.trust>=15?" / "+j.faction+" / 経験 "+career.experience+"週":"")+(career.founder?" / 創業者":"");line.append(details);
  if(a.farmId===UD_PLAYER_EMPLOYER)return;
  renderUdLoyalty(line,a);
  const add=(label,reason,fn)=>{const b=document.createElement("button");b.textContent=label;b.disabled=!!reason;b.title=reason;b.onclick=fn;line.append(b);};
@@ -887,7 +888,7 @@ function renderUdPolitics(container){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
   line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);renderUdReorg(line,f);renderUdNpcHorses(line,f);renderUdCapital(line,f,false);section.append(line);
  }
- renderUdHorseMarket(section);
+ renderUdHorseMarket(section);renderUdGeneration(section);
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
  for(const a of staff){const line=document.createElement("div");line.textContent=a.name+" / "+UD_NPC_ROLES[a.role]+" ";const b=document.createElement("button");b.textContent="契約解除";b.disabled=udWorld().location!=="office"||p.actionWeek===strategyWeekIndex()||!udCanSpend(1);b.onclick=()=>udReleaseStaff(a.id);line.append(b);renderUdLoyalty(line,a);section.append(line);}
@@ -937,7 +938,7 @@ function udNpcCareerMonth(){
  return true;
 }
 function udFoundingCheck(a){
- const p=udPolitics();if(!p||!a||a.role===0)return "対象外";
+ const p=udPolitics();if(!p||!a||a.retired||a.role===0)return "対象外";
  const j=udNpcCareer(a),f=farmById(a.farmId);
  if(!f||f.acquired||j.founded)return "独立対象外";
  if(S.npcFarms.filter(f=>f.startup===true).length>=UD_NPC_STARTUP_LIMIT)return "設立上限";
@@ -1530,3 +1531,96 @@ function renderUdHorseMarket(section){
  }
 }
 Object.assign(window,{udHorseMarket,udHorseMarketReason,udHorseMarketValue,udHorseMarketQuote,udHorseMarketMonth});
+
+/* Human generations: age follows the campaign calendar, retired identities are
+   archived in the same roster but never participate in active systems. */
+function udNpcAge(a){
+ if(!a)return null;
+ if(!Number.isFinite(a.birthYear)){
+  const seed=Array.from(String(a.id)).reduce((n,ch)=>(n*31+ch.charCodeAt(0))>>>0,7);
+  // Existing saves gain an age from their current year, never retroactively.
+  a.birthYear=S.year-(a.role===0?45+seed%14:25+seed%20);
+ }
+ if(!Number.isFinite(a.generation))a.generation=1;
+ return Math.max(18,(a.retired?a.retirementYear??S.year:S.year)-a.birthYear);
+}
+function udGenerationBook(){
+ const p=udPolitics();if(!p)return null;
+ if(!p.generations||typeof p.generations!=="object")p.generations={year:-1,hireMonth:-1,serial:0,history:[],vacancies:[],retirements:0,successions:0,recruits:0};
+ return p.generations;
+}
+function udGenerationHistory(event){
+ const g=udGenerationBook();g.history.push({year:S.year,week:strategyWeekIndex(),...event});g.history=g.history.slice(-100);
+}
+function udGenerationVacancy(f,role,generation){
+ const g=udGenerationBook();if(!f||role===0||udAgents().some(a=>a.farmId===f.id&&a.role===role))return;
+ if(!g.vacancies.some(v=>v.farmId===f.id&&v.role===role))g.vacancies.push({farmId:f.id,role,generation});
+}
+function udGenerationNewAgent(f,role,generation){
+ const w=udWorld(),g=udGenerationBook();let id;
+ do{id="generation:"+f.id+":"+ (++g.serial);}while(w.agents.some(a=>a.id===id));
+ const seed=Array.from(id).reduce((n,ch)=>(n*31+ch.charCodeAt(0))>>>0,7);
+ const a={id,farmId:f.id,name:f.name+" "+UD_NPC_ROLES[role]+"（第"+generation+"世代・"+g.serial+"）",role,ambition:35+seed%61,caution:30+(seed>>>8)%66,
+  location:role===1?"stable":"office",action:"新任",lastWeek:-1,actions:0,generation,birthYear:S.year-(role===0?40+seed%9:24+seed%9)};
+ w.agents.push(a);udNpcCareer(a);udPerson(a);g.recruits++;return a;
+}
+function udGenerationRecruitMonth(){
+ const g=udGenerationBook(),month=Math.floor(strategyWeekIndex()/4);if(!g||g.hireMonth===month)return false;g.hireMonth=month;
+ let recruited=false;
+ g.vacancies=g.vacancies.filter(v=>{
+  const f=farmById(v.farmId);if(!f||udAgents().some(a=>a.farmId===v.farmId&&a.role===v.role))return false;
+  const fee=v.role===1?180000:120000;
+  if(udInsolvent(f)||f.wealth<2000000+fee)return true;
+  f.wealth-=fee;const a=udGenerationNewAgent(f,v.role,v.generation);
+  const e=udEconomy(f);e.staff=clamp(e.staff+3,0,100);
+  udGenerationHistory({kind:"recruit",farmId:f.id,person:a.id,name:a.name,fee});
+  udPoliticalLog(f.name+"：後任 "+a.name+" を採用。");recruited=true;return false;
+ });
+ return recruited;
+}
+function udGenerationYear(){
+ const g=udGenerationBook(),p=udPolitics(),u=underdogState();if(!g||g.year===S.year)return false;g.year=S.year;
+ const due=udAgents().filter(a=>udNpcAge(a)>=65);
+ if(!due.length)return true;
+ // First archive all eligible people, so simultaneous retirees cannot become successors.
+ for(const a of due){
+  const f=farmById(a.farmId),social=udPerson(a),record=udLoyaltyRecord(a.id);
+  a.retired=true;a.retirementYear=S.year;a.retirementWeek=strategyWeekIndex();a.action="引退";social.contact=false;record.pending=null;record.protectedUntil=-1;delete p.plans[a.id];
+  for(const [id,intel] of Object.entries(u.intel||{}))if(intel.sourceAgent===a.id)delete u.intel[id];
+  if(f){const e=udEconomy(f);e.staff=clamp(e.staff-4,0,100);const board=udBoardRecord(f.id);if(board.pending&&(board.pending.incumbent===a.id||board.pending.candidate===a.id))board.pending=null;}
+  g.retirements++;udGenerationHistory({kind:"retire",person:a.id,name:a.name,farmId:a.farmId,age:udNpcAge(a),role:a.role});
+  udPoliticalLog(a.name+"："+udNpcAge(a)+"歳で引退。");
+ }
+ for(const a of due){
+  const f=farmById(a.farmId);if(!f)continue;
+  if(a.role!==0){udGenerationVacancy(f,a.role,a.generation+1);continue;}
+  if(udAgents().some(b=>b.farmId===f.id&&b.role===0))continue;
+  const candidate=udAgents().filter(b=>b.farmId===f.id&&b.role!==0&&udNpcCareer(b).rank>=2)
+   .sort((b,c)=>udNpcCareer(c).rank-udNpcCareer(b).rank||udNpcCareer(c).experience-udNpcCareer(b).experience||udPerson(c).loyalty-udPerson(b).loyalty||b.id.localeCompare(c.id))[0];
+  let next=candidate,method="内部昇格";
+  if(next){
+   const role=next.role,j=udNpcCareer(next);next.role=0;j.rank=4;j.service=0;j.since=strategyWeekIndex();j.promotions++;j.faction="経営派";j.pressure=0;
+   const social=udPerson(next);social.contact=false;social.interest="経営権";social.loyalty=clamp(social.loyalty+10,0,100);delete p.plans[next.id];udLoyaltyRecord(next.id).pending=null;
+   next.location="office";next.action="後継経営者就任";udGenerationVacancy(f,role,a.generation+1);
+  }else{next=udGenerationNewAgent(f,0,a.generation+1);method="外部後継者";}
+  const board=udBoardRecord(f.id);board.pending=null;board.cooldown=strategyWeekIndex()+24;
+  const e=udEconomy(f);e.trust=clamp(e.trust+2,0,100);p.factions[f.id]={tension:Math.max(0,udFactionInfo(f.id).tension-10)};
+  // Ownership, founder ID, racing roster and all equity ledgers remain unchanged.
+  f.lastSuccession={year:S.year,from:a.id,to:next.id,method};g.successions++;
+  udGenerationHistory({kind:"succession",farmId:f.id,from:a.id,fromName:a.name,to:next.id,toName:next.name,method});
+  udPoliticalLog(f.name+"：経営継承 "+a.name+" → "+next.name+"（"+method+"）。");
+ }
+ return true;
+}
+function renderUdGeneration(section){
+ const g=udGenerationBook();if(!g)return;
+ const title=document.createElement("h3");title.textContent="人材の世代交代";section.append(title);
+ const status=document.createElement("div");status.className="small";status.textContent="累計引退 "+g.retirements+"人 / 経営継承 "+g.successions+"件 / 新規採用 "+g.recruits+"人 / 採用待ち "+g.vacancies.length+"件";section.append(status);
+ for(const e of g.history.slice(-6).reverse()){
+  const d=document.createElement("div");d.className="small";
+  d.textContent=S.year===e.year?"今年：":e.year+"年：";
+  d.textContent+=e.kind==="succession"?e.fromName+" → "+e.toName+"（"+e.method+"）":e.name+(e.kind==="retire"?" 引退 "+e.age+"歳":" 採用");
+  section.append(d);
+ }
+}
+Object.assign(window,{udNpcAge,udGenerationBook,udGenerationYear,udGenerationRecruitMonth});
