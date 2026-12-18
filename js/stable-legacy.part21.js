@@ -336,14 +336,14 @@ function udTick(){
  u.coalition=threat?farms.filter(f=>!u.allies.includes(f.id)&&(f.relation||0)<20).map(f=>f.id):[];
  if(u.coalition.length>=2){for(const id of u.coalition){const f=farmById(id);if(f)changeRelation(f,-1,"対抗連合");}}
  u.suspicion=Math.max(0,u.suspicion-2);
- if(!u.victory&&(S.totalG1||0)>=5&&S.npcFarms.filter(f=>f.acquired).length>=3){u.victory=true;udLog("下剋上達成：競馬界の勢力図を塗り替えた。");}
+ if(!u.victory&&(S.totalG1||0)>=5&&S.npcFarms.filter(f=>f.acquired&&!f.startup).length>=3){u.victory=true;udLog("下剋上達成：競馬界の勢力図を塗り替えた。");}
 }
 function renderUnderdog(){
  const u=underdogState(),el=document.getElementById("tab-strategy");if(!u||!el)return;
  const now=strategyWeekIndex(),wrap=document.createElement("div");wrap.className="card";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const ready=u.lastAction!==now;
- wrap.innerHTML='<h2>下剋上・勢力外交</h2><p>主人公：'+UNDERDOG_PROFILES[u.profile]+' / 同盟 '+u.allies.length+' / 包囲網 '+(u.coalition||[]).length+' / 疑惑 '+u.suspicion+'</p><p>目標：G1通算5勝・3牧場買収 '+(u.victory?"達成":"未達成")+'</p><div class="small">外交行動は週1回。情報は12週間有効。同盟は月次支援を提供する。</div>';
+ wrap.innerHTML='<h2>下剋上・勢力外交</h2><p>主人公：'+UNDERDOG_PROFILES[u.profile]+' / 同盟 '+u.allies.length+' / 包囲網 '+(u.coalition||[]).length+' / 疑惑 '+u.suspicion+'</p><p>目標：G1通算5勝・既存3牧場買収 '+(u.victory?"達成":"未達成")+'</p><div class="small">外交行動は週1回。情報は12週間有効。同盟は月次支援を提供する。</div>';
  const career=udCareerInfo();const work=document.createElement("button");work.textContent=(career.employer?"勤務 ":"厩舎受託業務 ")+yen(career.pay)+"（出走しない週）";work.disabled=!!udCareerWorkCheck();work.title=udCareerWorkCheck();work.onclick=()=>{if(udWork())renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
@@ -424,6 +424,7 @@ function udAgents(){
  const w=udWorld();if(!w)return [];
  if(!Array.isArray(w.agents))w.agents=[];
  for(const f of S.npcFarms)for(let i=0;i<UD_NPC_ROLES.length;i++){
+  if(i===0&&f.founderId&&w.agents.some(a=>a.id===f.founderId&&a.farmId===f.id&&a.role===0))continue;
   const id=f.id+":"+i;if(w.agents.some(a=>a.id===id))continue;
   const seed=Array.from(id).reduce((n,ch)=>(n*31+ch.charCodeAt(0))>>>0,7);
   w.agents.push({id,farmId:f.id,name:f.name+" "+UD_NPC_ROLES[i],role:i,ambition:35+seed%61,caution:30+(seed>>>8)%66,location:"home",action:"待機",lastWeek:-1,actions:0});
@@ -749,9 +750,9 @@ function udFactionMonth(){
 function udHiringFee(a){return a.role===1?180000:120000;}
 function udHiringWage(a){return a.role===1?90000:60000;}
 function udMoveTalent(a,destination){
- const from=farmById(a.farmId),to=farmById(destination),old=udEmployerName(a),j=udJob(a),social=udPerson(a);
+ const from=farmById(a.farmId),to=farmById(destination),old=udEmployerName(a),j=udNpcCareer(a),social=udPerson(a);
  if(from){const e=udEconomy(from);e.staff=clamp(e.staff-5,0,100);e.trust=clamp(e.trust-2,0,100);if(a.role===1)from.strength=Math.max(45,from.strength-1);}
- a.farmId=destination;j.since=strategyWeekIndex();j.moves++;j.pressure=0;j.faction="経営派";
+ a.farmId=destination;j.since=strategyWeekIndex();j.moves++;j.pressure=0;j.faction="経営派";j.service=0;if(a.role!==0)j.rank=Math.min(2,j.rank);
  social.contact=false;social.loyalty=65;
  if(to){const e=udEconomy(to);e.staff=clamp(e.staff+4,0,100);if(a.role===1)to.strength=Math.min(100,to.strength+1);}
  a.location=destination===UD_FREE_AGENT?"home":a.role===1?"stable":"office";a.action="所属変更";
@@ -860,15 +861,15 @@ function udPoliticsTick(){
  udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udLaborMonth();}
+ if(now%4===0){udFactionMonth();udNpcCareerMonth();udLaborMonth();udStartupMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
 window.udTick=udTick;
 function renderUdPoliticsPerson(line,a){
- const social=udPerson(a),j=udJob(a);
+ const social=udPerson(a),j=udJob(a),career=udNpcCareerInfo(a);
  const details=document.createElement("div");details.className="small";
- details.textContent="所属："+udEmployerName(a)+(social.trust>=15?" / "+j.faction:"");line.append(details);
+ details.textContent="所属："+udEmployerName(a)+" / "+career.title+(social.trust>=15?" / "+j.faction+" / 経験 "+career.experience+"週":"")+(career.founder?" / 創業者":"");line.append(details);
  if(a.farmId===UD_PLAYER_EMPLOYER)return;
  const add=(label,reason,fn)=>{const b=document.createElement("button");b.textContent=label;b.disabled=!!reason;b.title=reason;b.onclick=fn;line.append(b);};
  if(a.role!==0){add("引き抜き "+yen(udHiringFee(a)),udPoachCheck(a),()=>udPoach(a.id));
@@ -881,7 +882,7 @@ function renderUdPolitics(container){
  const h=document.createElement("h3");h.textContent="企業内派閥・人材市場";section.append(h);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
-  line.textContent=f.name+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");section.append(line);
+  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");section.append(line);
  }
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
@@ -890,3 +891,78 @@ function renderUdPolitics(container){
  container.append(section);
 }
 Object.assign(window,{udPolitics,udJob,udFactionInfo,udFactionMonth,udLaborMonth,udPoachCheck,udPoach,udStaffTick,udReleaseStaff,udInsideInfo,udInside,udPoliticsTick});
+
+/* Autonomous NPC careers: payroll, promotions, savings and financed startups. */
+const UD_NPC_RANKS=["","担当者","主任","部門幹部","経営者"];
+const UD_NPC_MONTHLY_PAY=[0,280000,420000,620000,0];
+const UD_NPC_STARTUP_LIMIT=3,UD_NPC_STARTUP_CAPITAL=5000000,UD_NPC_STARTUP_FEE=1000000;
+function udNpcCareer(a){
+ if(!a)return null;
+ const j=udJob(a);
+ if(!Number.isFinite(j.rank))j.rank=a.role===0?4:1;
+ j.rank=a.role===0?4:clamp(Math.floor(j.rank),1,3);
+ for(const k of ["service","experience","cash","missed","promotions"])j[k]=Number.isFinite(Number(j[k]))?Math.max(0,Math.floor(Number(j[k]))):0;
+ return j;
+}
+function udNpcCareerInfo(a){
+ if(!a)return null;
+ const j=udNpcCareer(a);
+ return {rank:j.rank,title:UD_NPC_RANKS[j.rank],pay:UD_NPC_MONTHLY_PAY[j.rank],service:j.service,experience:j.experience,savings:j.cash,promotions:j.promotions,founder:!!j.founded};
+}
+function udNpcCareerMonth(){
+ const p=udPolitics(),now=strategyWeekIndex(),month=Math.floor(now/4);if(!p||p.careerMonth===month)return false;
+ p.careerMonth=month;
+ // A monthly salary is transferred out of corporate assets; basic personal expenses
+ // are deducted from the employee's account, not from the player's money.
+ for(const a of udAgents()){
+  const f=farmById(a.farmId),j=udNpcCareer(a);
+  if(!f||f.acquired||a.role===0)continue;
+  const salary=UD_NPC_MONTHLY_PAY[j.rank],e=udEconomy(f),social=udPerson(a);
+  if(f.wealth<salary+1000000){j.missed++;social.loyalty=clamp(social.loyalty-4,0,100);continue;}
+  f.wealth-=salary;j.cash+=salary;j.cash=Math.max(0,j.cash-180000);
+  j.service+=4;j.experience+=4;
+  // A stable company can promote an experienced employee when a management slot is open.
+  const need=j.rank===1?12:28,experience=j.rank===1?12:32;
+  const room=udAgents().filter(b=>b!==a&&b.farmId===f.id&&b.role!==0&&udNpcCareer(b).rank===3).length<1;
+  if(j.rank<3&&j.service>=need&&j.experience>=experience&&a.ambition>=45&&social.loyalty>=35&&e.trust>=40&&
+     f.wealth>=1000000+UD_NPC_MONTHLY_PAY[j.rank+1]*4&&(j.rank===1||room)){
+   j.rank++;j.promotions++;e.staff=clamp(e.staff+2,0,100);social.loyalty=clamp(social.loyalty+3,0,100);
+   udPoliticalLog(a.name+"："+UD_NPC_RANKS[j.rank]+"へ昇進（"+f.name+"）。");
+  }
+ }
+ return true;
+}
+function udFoundingCheck(a){
+ const p=udPolitics();if(!p||!a||a.role===0)return "対象外";
+ const j=udNpcCareer(a),f=farmById(a.farmId);
+ if(!f||f.acquired||j.founded)return "独立対象外";
+ if(S.npcFarms.filter(f=>f.startup===true).length>=UD_NPC_STARTUP_LIMIT)return "設立上限";
+ if(j.rank<3||j.experience<48||j.service<28)return "幹部経験・勤務実績不足";
+ if(j.cash<UD_NPC_STARTUP_CAPITAL+UD_NPC_STARTUP_FEE)return "開業資金600万円が必要";
+ if(a.ambition<75)return "独立志向が不足";
+ const social=udPerson(a);
+ if(social.loyalty>55&&udFactionInfo(f.id).tension<45&&a.ambition<90)return "現職に満足している";
+ return "";
+}
+function udStartupMonth(){
+ const p=udPolitics(),now=strategyWeekIndex(),month=Math.floor(now/4);if(!p||p.startupMonth===month)return false;
+ p.startupMonth=month;
+ const a=udAgents().filter(a=>!udFoundingCheck(a)).sort((a,b)=>b.ambition-a.ambition||udNpcCareer(b).cash-udNpcCareer(a).cash||a.id.localeCompare(b.id))[0];
+ if(!a)return false;
+ const j=udNpcCareer(a),source=farmById(a.farmId);
+ let n=1;while(farmById("venture-"+n))n++;
+ const id="venture-"+n;
+ // Founder's savings alone supply capital; no player subsidy or duplication.
+ const firm={id,name:"新興牧場 "+n,wealth:UD_NPC_STARTUP_CAPITAL,reputation:clamp(Math.round(source.reputation*.4),20,35),
+  strength:clamp(Math.round(source.strength*.65),45,60),g1:0,seasonG1:0,best:"-",relation:0,debt:0,acquired:false,playerEquity:0,distress:false,
+  managementHistory:[],startup:true,founderId:a.id,foundingWeek:now,originFarmId:source.id};
+ j.cash-=UD_NPC_STARTUP_CAPITAL+UD_NPC_STARTUP_FEE;
+ S.npcFarms.push(firm);udMoveTalent(a,id);a.role=0;j.rank=4;j.founded=id;j.service=0;
+ a.location="office";a.action="新企業設立";udPerson(a).interest="経営権";
+ // New companies enter the existing rivalry and acquisition graph.
+ udChange(source.id,id,-10);
+ udPoliticalLog(a.name+"が独立："+firm.name+"を設立（資本金"+yen(UD_NPC_STARTUP_CAPITAL)+"）。");
+ udAgents();
+ return true;
+}
+Object.assign(window,{udPoliticsTick,udNpcCareer,udNpcCareerInfo,udNpcCareerMonth,udFoundingCheck,udStartupMonth});
