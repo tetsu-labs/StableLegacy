@@ -476,6 +476,40 @@ try{
  assert.ok(ventureRace.founded&&ventureRace.purchased&&ventureRace.duplicate&&ventureRace.owned&&ventureRace.noPlayerSubsidy&&ventureRace.assigned&&ventureRace.registered&&ventureRace.entry&&ventureRace.regular&&ventureRace.noRepeat&&ventureRace.persisted&&ventureRace.autoResult&&ventureRace.autoDuplicate&&ventureRace.history&&ventureRace.noFakeG1&&ventureRace.insolventBlocked&&ventureRace.noBuy&&ventureRace.retired&&ventureRace.classic);
  assert.equal(ventureRace.price,750000);
  console.log("VENTURE HORSE RACING QA",JSON.stringify(ventureRace));
+ // Capital market: conserved friendly placement, real hostile stakes, no double ownership.
+ const capitalMarket=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest,reset=()=>t.setState(window.buildUnderdogState("diplomat")),advance=()=>{for(let i=0;i<4;i++)t.advanceDate();};
+  reset();let s=t.getState(),[buyer,target,partner]=s.npcFarms;
+  const setup=()=>{for(const f of s.npcFarms){f.wealth=10000000;f.debt=0;for(const g of s.npcFarms)window.udChange(f.id,g.id,-window.udRelation(f.id,g.id));}buyer.wealth=1000000000;target.wealth=5000000;};
+  setup();window.udChange(buyer.id,target.id,80);
+  let q=window.udCapitalQuote(buyer.id,target.id),before=buyer.wealth,treasury=target.wealth,player=s.money;
+  const friendly=q?.mode==="alliance"&&window.udCapitalMonth()&&buyer.wealth===before-q.price&&target.wealth===treasury+q.price&&window.udCapitalTotal(target.id)===10&&s.money===player;
+  const duplicate=!window.udCapitalMonth();advance();window.udCapitalMonth();
+  const linked=window.udCapitalTotal(target.id)===20&&udGroupLinked(buyer,target);
+  advance();window.udCapitalMonth();advance();const capped=!window.udCapitalMonth()&&window.udCapitalTotal(target.id)===30;
+  reset();s=t.getState();[buyer,target,partner]=s.npcFarms;setup();window.udChange(buyer.id,target.id,-100);
+  const id=target.id,bid=buyer.id,stake=udStake(target);stake.own=20;target.playerEquity=20;stake.partners[partner.id]=10;
+  q=window.udCapitalQuote(bid,id);before=buyer.wealth;treasury=target.wealth;
+  const hostile=q?.mode==="hostile"&&window.udCapitalMonth()&&buyer.wealth===before-q.price&&target.wealth===treasury;
+  for(let i=0;i<5;i++){advance();window.udCapitalMonth();}
+  const control=window.udCapitalController(id)===bid&&window.udCapitalTotal(id)===60&&!target.acquired&&target.playerEquity===20;
+  const float=window.udCapitalFloat(target)===10&&window.udStakeQuote(id,"buy").pct===10;
+  advance();const parentAssets=buyer.wealth,subAssets=target.wealth;window.udCapitalMonth();
+  const distribution=window.udCapitalStakes(id)[bid].distributed>0&&buyer.wealth-parentAssets===subAssets-target.wealth;
+  const noDirect=!window.acquireFarm(id),noCycle=!window.udCapitalQuote(id,bid);
+  const saved=JSON.parse(JSON.stringify(s));t.setState(saved);s=t.getState();buyer=s.npcFarms.find(f=>f.id===bid);target=s.npcFarms.find(f=>f.id===id);
+  const persisted=window.udCapitalController(id)===bid&&window.udCapitalBook().history.length===6&&!window.udCapitalMonth();
+  s.money=100000000;s.influence=100;window.udTravel("home");
+  const remote=!window.udCapitalBuyout(id,bid);window.udTravel("office");
+  const quote=window.udCapitalBuyoutQuote(id,bid),cash=s.money,sellerCash=buyer.wealth;
+  const bought=window.udCapitalBuyout(id,bid),balanced=s.money===cash-quote.price&&buyer.wealth===sellerCash+quote.price&&target.playerEquity===30&&window.udCapitalTotal(id)===50&&window.udCapitalFloat(target)===10;
+  const freed=!window.udCapitalController(id),once=!window.udCapitalBuyout(id,bid),ap=window.udLife().spent;
+  t.setState(t.defaultState());const classic=!window.udCapitalMonth()&&!window.udCapitalBuyout(id,bid);
+  return {friendly,duplicate,linked,capped,hostile,control,float,distribution,noDirect,noCycle,persisted,remote,bought,balanced,freed,once,ap,classic};
+ });
+ assert.ok(capitalMarket.friendly&&capitalMarket.duplicate&&capitalMarket.linked&&capitalMarket.capped&&capitalMarket.hostile&&capitalMarket.control&&capitalMarket.float&&capitalMarket.distribution&&capitalMarket.noDirect&&capitalMarket.noCycle&&capitalMarket.persisted&&capitalMarket.remote&&capitalMarket.bought&&capitalMarket.balanced&&capitalMarket.freed&&capitalMarket.once&&capitalMarket.classic);
+ assert.equal(capitalMarket.ap,1);
+ console.log("NPC CAPITAL MARKET QA",JSON.stringify(capitalMarket));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
@@ -517,3 +551,4 @@ try{
  const summary=[false,true].map(diplomacy=>{const group=rows.filter(r=>r.diplomacy===diplomacy);return {diplomacy,n:group.length,clearRate:group.filter(r=>r.clearYear!==null).length/group.length,g1Rate:group.filter(r=>r.g1>0).length/group.length,everNegativeRate:group.filter(r=>r.firstNegative!==null).length/group.length};});
  console.log("UNDERDOG AUDIT",JSON.stringify({summary,rows},null,2));
 }finally{if(browser)await browser.close();server.kill("SIGTERM");}
+

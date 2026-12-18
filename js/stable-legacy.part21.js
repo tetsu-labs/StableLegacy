@@ -291,11 +291,11 @@ function udStakeQuote(id,kind,partnerId){
  const u=underdogState(),f=farmById(id);if(!u||!f||f.acquired)return null;
  const h=udStake(f),own=Math.max(h.own,Number(f.playerEquity)||0),partner=partnerId?farmById(partnerId):null;
  const pledged=Object.values(h.partners).reduce((a,b)=>a+b,0);
- const pct=Math.min(10,100-own-pledged);
+ const npc=udCapitalTotal(id),pct=Math.max(0,Math.min(10,100-own-pledged-npc));
  const price=Math.max(100000,Math.ceil(acquisitionPrice(f)*pct/100));
  const eligiblePartner=!!(partner&&partner!==f&&!partner.acquired&&u.allies.includes(partnerId)&&(partner.relation||0)>=30&&udRelation(partnerId,id)<40&&partner.wealth-price>=Math.max(1000000,partner.wealth*.15));
  const votes=own+Object.entries(h.partners).reduce((n,[pid,p])=>{const a=farmById(pid);return n+(a&&!a.acquired&&u.allies.includes(pid)&&(a.relation||0)>=30?p:0)},0);
- return {own,pledged,pct,price,votes,eligiblePartner,kind};
+ return {own,pledged,npc,pct,price,votes,eligiblePartner,kind};
 }
 function udStakeAction(id,kind,partnerId=null){
  const u=underdogState(),f=farmById(id),v=udStakeQuote(id,kind,partnerId),now=strategyWeekIndex();
@@ -347,7 +347,7 @@ function renderUnderdog(){
  const career=udCareerInfo();const work=document.createElement("button");work.textContent=(career.employer?"勤務 ":"厩舎受託業務 ")+yen(career.pay)+"（出走しない週）";work.disabled=!!udCareerWorkCheck();work.title=udCareerWorkCheck();work.onclick=()=>{if(udWork())renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
-  const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);renderUdReorg(row,f);
+  const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);renderUdReorg(row,f);renderUdCapital(row,f,true);
   const q=udStakeQuote(f.id,"buy");if(q){
    const stake=document.createElement("div");stake.textContent="自己持分 "+q.own+"% / 共同持分 "+q.pledged+"% / 有効議決権 "+q.votes+"%";row.append(stake);
    const sb=(label,kind,pid,disabled)=>{const b=document.createElement("button");b.textContent=label;b.disabled=!ready||disabled;b.onclick=()=>udStakeAction(f.id,kind,pid);row.append(b);};
@@ -863,7 +863,7 @@ function udPoliticsTick(){
  udAutonomousNpcRace();udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udBoardMonth();udLoyaltyMonth();}
+ if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udNpcHorseMonth();udCapitalMonth();udBoardMonth();udLoyaltyMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
@@ -885,7 +885,7 @@ function renderUdPolitics(container){
  const h=document.createElement("h3");h.textContent="企業内派閥・人材市場";section.append(h);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
-  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);renderUdReorg(line,f);renderUdNpcHorses(line,f);section.append(line);
+  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);renderUdReorg(line,f);renderUdNpcHorses(line,f);renderUdCapital(line,f,false);section.append(line);
  }
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
@@ -1185,14 +1185,14 @@ function udGroupLinked(a,b){
  const p=udPolitics();if(!p)return false;
  if(a.acquired||b.acquired)return false;
  const pa=p.reorg?.[a.id]?.parent,pb=p.reorg?.[b.id]?.parent;
- return pa===b.id||pb===a.id||!!(pa&&pa===pb);
+ return pa===b.id||pb===a.id||!!(pa&&pa===pb)||udCapitalLinked(a,b);
 }
 function udReorgSponsor(f){
  const p=udPolitics(),amount=udReorgAmount(f),r=udReorgRecord(f.id);
  if(amount>30000000)return null;
  // One-level governance groups. A parent cannot simultaneously become a subsidiary.
- if(S.npcFarms.some(b=>!b.acquired&&p.reorg?.[b.id]?.parent===f.id))return null;
- const candidates=S.npcFarms.filter(b=>b!==f&&!b.acquired&&!udInsolvent(b)&&!udReorgCritical(b)&&!p.reorg?.[b.id]?.parent&&
+ if(S.npcFarms.some(b=>!b.acquired&&(p.reorg?.[b.id]?.parent===f.id||udCapitalController(b.id)===f.id)))return null;
+ const candidates=S.npcFarms.filter(b=>b!==f&&!b.acquired&&!udInsolvent(b)&&!udReorgCritical(b)&&!p.reorg?.[b.id]?.parent&&!udCapitalController(b.id)&&(!udCapitalController(f.id)||udCapitalController(f.id)===b.id)&&
   b.wealth>=20000000+amount&&(r.parent===b.id||S.npcFarms.filter(c=>!c.acquired&&p.reorg?.[c.id]?.parent===b.id).length<2))
   .sort((a,b)=>(a.id===r.parent?-1:b.id===r.parent?1:0)||udRelation(f.id,b.id)-udRelation(f.id,a.id)||b.wealth-a.wealth||String(a.id).localeCompare(String(b.id)));
  return candidates[0]||null;
@@ -1343,3 +1343,105 @@ function renderUdNpcHorses(line,f){
  const latest=udPolitics().raceHistory?.slice().reverse().find(e=>e.entries.some(x=>x.farmId===f.id));if(latest){const row=document.createElement("div");row.className="small";row.textContent="最新NPC競走："+latest.race+" / "+latest.entries.filter(x=>x.farmId===f.id).map(x=>x.name+" "+x.rank+"着").join(" / ");line.append(row);}
 }
 Object.assign(window,{udNpcHorseList,udNpcHorseStats,udNpcHorseMonth,udNpcRaceSlot,udNpcCanEnter,udRecordNpcRaceResult,udAutonomousNpcRace});
+
+
+/* NPC autonomous share market. Unallocated shares represent external holders.
+   Cooperative placement credits the target treasury; hostile purchases pay
+   external holders. Existing player and pledged shares are never duplicated. */
+function udCapitalBook(){
+ const p=udPolitics();if(!p)return null;
+ if(!p.capital||typeof p.capital!=="object")p.capital={month:-1,targets:{},history:[]};
+ return p.capital;
+}
+function udCapitalStakes(id){return udCapitalBook()?.targets[id]||{};}
+function udCapitalTotal(id){return Object.values(udCapitalStakes(id)).reduce((n,v)=>n+(Number(v.pct)||0),0);}
+function udCapitalFloat(f){
+ const h=udStake(f);if(!h)return 0;
+ return Math.max(0,100-Math.max(h.own||0,f.playerEquity||0)-Object.values(h.partners).reduce((n,v)=>n+v,0)-udCapitalTotal(f.id));
+}
+function udCapitalController(id){
+ const f=farmById(id);if(!f||f.acquired)return null;
+ return Object.entries(udCapitalStakes(id)).find(([pid,v])=>v.pct>=51&&farmById(pid)&&!farmById(pid).acquired&&!udInsolvent(farmById(pid)))?.[0]||null;
+}
+function udCapitalLinked(a,b){
+ const ab=udCapitalStakes(b.id)[a.id],ba=udCapitalStakes(a.id)[b.id];
+ const ca=udCapitalController(a.id),cb=udCapitalController(b.id);
+ return ca===b.id||cb===a.id||!!(ca&&ca===cb)||
+  !!(udRelation(a.id,b.id)>=40&&(ab?.pct>=20||ba?.pct>=20));
+}
+function udCapitalQuote(buyerId,targetId){
+ const book=udCapitalBook(),buyer=farmById(buyerId),target=farmById(targetId);
+ if(!book||!buyer||!target||buyer===target||buyer.acquired||target.acquired||udInsolvent(buyer)||udInsolvent(target)||udReorgCritical(buyer))return null;
+ // No reciprocal holdings or nested control. A controlled firm cannot buy another firm.
+ if(udCapitalController(buyerId)||udReorgRecord(buyerId).parent||udCapitalStakes(buyerId)[targetId]?.pct||
+    S.npcFarms.some(f=>udCapitalController(f.id)===targetId||udReorgRecord(f.id).parent===targetId))return null;
+ const controlling=udCapitalController(targetId);
+ if((controlling&&controlling!==buyerId)||(udReorgRecord(targetId).parent&&udReorgRecord(targetId).parent!==buyerId))return null;
+ const old=udCapitalStakes(targetId)[buyerId]?.pct||0,rel=udRelation(buyerId,targetId);
+ const friendly=rel>=45,hostile=rel<=-30&&(target.distress||target.wealth<buyer.wealth*.45||udFactionInfo(targetId).tension>=45);
+ if(!friendly&&!hostile)return null;
+ const mode=friendly?"alliance":"hostile",limit=friendly?30:60;
+ const pct=Math.min(10,limit-old,udCapitalFloat(target));
+ if(pct<=0)return null;
+ const price=Math.max(100000,Math.ceil(acquisitionPrice(target)*pct/100*(hostile?1.2:1)));
+ const reserve=Math.max(8000000,Math.ceil(buyer.wealth*.25),(buyer.debt||0)+2000000);
+ if(buyer.wealth-price<reserve)return null;
+ return {buyerId,targetId,mode,pct,price,old,score:(old?100+old:0)+(friendly?rel:-rel)+(target.startup?15:0)};
+}
+function udCapitalMonth(){
+ const book=udCapitalBook(),month=Math.floor(strategyWeekIndex()/4);if(!book||book.month===month)return false;
+ book.month=month;
+ // A controlled subsidiary remains operationally separate; a capped group
+ // contribution is transferred only from cash above its operating reserve.
+ for(const f of S.npcFarms){
+  const owner=udCapitalController(f.id);if(!owner||udInsolvent(f))continue;
+  const parent=farmById(owner),stake=udCapitalStakes(f.id)[owner];
+  const amount=Math.min(100000,Math.floor(Math.max(0,f.wealth-Math.max(4000000,(f.debt||0)+2000000))*.005*stake.pct/100));
+  if(amount>0){f.wealth-=amount;parent.wealth+=amount;stake.distributed=(stake.distributed||0)+amount;}
+ }
+ const options=S.npcFarms.flatMap(b=>S.npcFarms.map(f=>udCapitalQuote(b.id,f.id))).filter(Boolean)
+  .sort((a,b)=>b.score-a.score||a.price-b.price||a.buyerId.localeCompare(b.buyerId)||a.targetId.localeCompare(b.targetId));
+ const q=options[0];if(!q)return false;
+ const buyer=farmById(q.buyerId),target=farmById(q.targetId),stakes=book.targets[target.id]||(book.targets[target.id]={});
+ const record=stakes[buyer.id]||(stakes[buyer.id]={pct:0,spent:0});
+ buyer.wealth-=q.price;
+ if(q.mode==="alliance")target.wealth+=q.price;
+ record.pct+=q.pct;record.spent+=q.price;record.mode=q.mode;
+ const gained=q.old<51&&record.pct>=51;
+ if(q.mode==="alliance")udChange(buyer.id,target.id,5);
+ else{udChange(buyer.id,target.id,-5);const e=udEconomy(target);e.trust=clamp(e.trust-(gained?10:2),0,100);e.staff=clamp(e.staff-(gained?5:1),0,100);}
+ if(gained){const board=udBoardRecord(target.id);board.pending=null;}
+ book.history.push({...q,week:strategyWeekIndex(),total:record.pct,gained});book.history=book.history.slice(-60);
+ udPoliticalLog(buyer.name+"："+target.name+"の株式 "+q.pct+"%取得（"+(q.mode==="alliance"?"資本提携":"敵対的買い増し")+"、計 "+record.pct+"%）"+(gained?"。経営支配権を取得。":"。"));
+ return true;
+}
+function udCapitalBuyoutQuote(id,sellerId){
+ const f=farmById(id),seller=farmById(sellerId),holding=udCapitalStakes(id)[sellerId];
+ if(!f||f.acquired||!seller||!holding||holding.pct<=0||!underdogState())return null;
+ const pct=Math.min(10,holding.pct),price=Math.max(100000,Math.ceil(acquisitionPrice(f)*pct/100*1.25));
+ return {pct,price};
+}
+function udCapitalBuyout(id,sellerId){
+ const q=udCapitalBuyoutQuote(id,sellerId),u=underdogState(),f=farmById(id),now=strategyWeekIndex();
+ if(!q||!u||u.lastAction===now||udWorld().location!=="office"||!udCanSpend(1)||(S.influence||0)<25||S.money<q.price)return false;
+ const h=udStake(f),seller=farmById(sellerId),holding=udCapitalStakes(id)[sellerId],before=udCapitalController(id);
+ moneyOut(q.price,"NPC持分買い取り",f.name);seller.wealth+=q.price;holding.pct-=q.pct;
+ if(!holding.pct)delete udCapitalBook().targets[id][sellerId];
+ h.own=Math.max(h.own||0,f.playerEquity||0)+q.pct;f.playerEquity=h.own;u.lastAction=now;udSpend(1);
+ const lost=before&&!udCapitalController(id);
+ udCapitalBook().history.push({week:now,targetId:id,buyerId:"player",sellerId,mode:"buyout",pct:q.pct,price:q.price,lost:!!lost});
+ udCapitalBook().history=udCapitalBook().history.slice(-60);
+ udPoliticalLog(f.name+"：主人公が"+seller.name+"から "+q.pct+"%取得"+(lost?"。NPC支配権を解消。":"。"));
+ renderAll();autosaveGame("capital-buyout");return true;
+}
+// Direct full purchase would otherwise bypass the share ledger.
+const __udCapitalAcquire=acquireFarm;
+acquireFarm=function(id){if(underdogState()&&udCapitalTotal(id)>0){showGameMoment("lock","NPC保有株式あり","株式交渉が必要","下剋上・勢力外交でNPC持分を買い取るか議決権を取得してください。");return false;}return __udCapitalAcquire(id);};
+function renderUdCapital(line,f,actions){
+ const stakes=Object.entries(udCapitalStakes(f.id)).filter(([,v])=>v.pct>0),owner=udCapitalController(f.id);
+ if(!stakes.length)return;
+ const d=document.createElement("div");d.className="small";d.textContent="NPC資本："+stakes.map(([id,v])=>(farmById(id)?.name||id)+" "+v.pct+"%").join(" / ")+" / 市場残 "+udCapitalFloat(f)+"%"+(owner?" / 支配企業："+farmById(owner).name:"");line.append(d);
+ if(!actions)return;
+ for(const [id] of stakes){const q=udCapitalBuyoutQuote(f.id,id);if(!q)continue;const b=document.createElement("button");b.textContent=(farmById(id)?.name||id)+" 持分 "+q.pct+"% 買取 "+yen(q.price);b.disabled=udWorld().location!=="office"||!udCanSpend(1)||underdogState().lastAction===strategyWeekIndex()||(S.influence||0)<25||S.money<q.price;b.onclick=()=>udCapitalBuyout(f.id,id);line.append(b);}
+}
+Object.assign(window,{udCapitalBook,udCapitalStakes,udCapitalTotal,udCapitalFloat,udCapitalController,udCapitalQuote,udCapitalMonth,udCapitalBuyoutQuote,udCapitalBuyout,acquireFarm});
