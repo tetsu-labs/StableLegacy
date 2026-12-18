@@ -35,6 +35,7 @@ function npcBudgetPlan(n){
 }
 function simulateNpcYear(){
  for(const n of S.npcFarms||[]){
+  if(typeof udInsolvent==="function"&&udInsolvent(n)){n.seasonG1=0;continue;}
   const plan=npcBudgetPlan(n),opening=Math.max(0,Number(n.wealth)||0);
   const chance=clamp((n.strength-50)/50+Math.min(opening,50000000)/80000000,.10,.86);
   let wins=0;for(const race of CALENDAR)if(runtimeRandom()<chance*.16)wins++;

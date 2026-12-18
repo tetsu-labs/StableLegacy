@@ -243,7 +243,7 @@ function udAction(type,id,target=null){
  const cost={intel:25000,alliance:40000,mediate:30000,split:60000}[type];if(!cost||S.money<cost)return false;
  const other=target&&farmById(target);
  if(type==="split"&&(!other||other===f||other.acquired||!u.intel[id]||u.intel[id].until<now))return false;
- if(type==="alliance"&&(u.allies.includes(id)||(f.relation||0)<15))return false;
+ if(type==="alliance"&&(udInsolvent(f)||u.allies.includes(id)||(f.relation||0)<15))return false;
  u.lastAction=now;moneyOut(cost,"下剋上戦略",type);
  if(type==="intel"){u.intel[id]={until:now+12,weakness:f.wealth<f.debt*2?"債務":f.strength>85?"高コスト":"人材依存",strength:f.strength,psychology:udPsychology(f)};gainInfluence(u.profile==="analyst"?4:2,"調査");udLog(f.name+"の経営情報を取得");}
  if(type==="mediate"){changeRelation(f,u.profile==="diplomat"?15:10,"関係改善");udLog(f.name+"との交渉を実施");}
@@ -326,10 +326,10 @@ function udTick(){
  const u=underdogState();if(!u)return;const now=strategyWeekIndex();if(now===u.lastTick)return;u.lastTick=now;
  for(const [key,p] of Object.entries(u.plans))if(p.expires<now)delete u.plans[key];
  if(now%4!==0)return;
- const farms=S.npcFarms.filter(f=>!f.acquired);
+ const farms=S.npcFarms.filter(f=>!f.acquired&&!udInsolvent(f));
  for(const f of farms){if(u.allies.includes(f.id)){if((f.relation||0)<0){u.allies=u.allies.filter(id=>id!==f.id);udLog(f.name+"が同盟を破棄");}else{const support=Math.min(30000,Math.max(0,f.wealth-1000000));if(support>0){f.wealth-=support;moneyIn(support,"同盟支援",f.name);}}}
  if((f.relation||0)<-30&&runtimeRandom()<.25){const loss=Math.min(Math.max(0,S.money),25000+Math.round(S.money*.002));if(loss>0)moneyOut(loss,"競争対策費",f.name);udLog(f.name+"が対抗措置を実施");}}
- for(let i=0;i<farms.length;i++)for(let j=i+1;j<farms.length;j++){const a=farms[i],b=farms[j];udChange(a.id,b.id,Math.abs(a.strength-b.strength)<10?-3:2);}
+ for(let i=0;i<farms.length;i++)for(let j=i+1;j<farms.length;j++){const a=farms[i],b=farms[j];udChange(a.id,b.id,udGroupLinked(a,b)?2:Math.abs(a.strength-b.strength)<10?-3:2);}
  udEconomicMonth(farms);
  u.allies=u.allies.filter(id=>farms.some(f=>f.id===id));
  const threat=(S.totalG1||0)>=5||(S.money||0)>100000000;
@@ -347,7 +347,7 @@ function renderUnderdog(){
  const career=udCareerInfo();const work=document.createElement("button");work.textContent=(career.employer?"勤務 ":"厩舎受託業務 ")+yen(career.pay)+"（出走しない週）";work.disabled=!!udCareerWorkCheck();work.title=udCareerWorkCheck();work.onclick=()=>{if(udWork())renderAll();};wrap.append(work);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const row=document.createElement("div");row.className="item";const label=document.createElement("div");label.textContent=f.name+" / 関係 "+(f.relation||0)+" / "+(u.allies.includes(f.id)?"同盟":(u.coalition||[]).includes(f.id)?"対抗連合":"中立");row.append(label);
-  const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);
+  const eco=udEconomy(f);const econ=document.createElement("div");econ.className="small";econ.textContent="企業信用 "+eco.trust+" / 人材維持 "+eco.staff+" / 提携 "+eco.contracts+" / 累積対立損失 "+yen(eco.losses)+" / 買収評価 "+yen(acquisitionPrice(f));row.append(econ);renderUdReorg(row,f);
   const q=udStakeQuote(f.id,"buy");if(q){
    const stake=document.createElement("div");stake.textContent="自己持分 "+q.own+"% / 共同持分 "+q.pledged+"% / 有効議決権 "+q.votes+"%";row.append(stake);
    const sb=(label,kind,pid,disabled)=>{const b=document.createElement("button");b.textContent=label;b.disabled=!ready||disabled;b.onclick=()=>udStakeAction(f.id,kind,pid);row.append(b);};
@@ -467,8 +467,9 @@ function udAgentTick(){
  for(const a of udAgents()){
   const f=farmById(a.farmId);if(!f||a.lastWeek===now)continue;
   a.lastWeek=now;a.actions++;
+  if(udInsolvent(f)){a.location="home";a.action="再建待機";continue;}
   const cash=Math.max(0,Number(f.wealth)||0),reserve=Math.max(1000000,Math.round(cash*.10));
-  const rivals=farms.filter(b=>b!==f&&!b.acquired);
+  const rivals=farms.filter(b=>b!==f&&!b.acquired&&!udInsolvent(b));
   const rival=rivals.slice().sort((b,d)=>udRelation(f.id,b.id)-udRelation(f.id,d.id)||String(b.id).localeCompare(String(d.id)))[0];
   const partner=rivals.slice().sort((b,d)=>udRelation(f.id,d.id)-udRelation(f.id,b.id)||String(b.id).localeCompare(String(d.id)))[0];
   const options=[{place:"home",label:"休息",score:15,run:()=>{}}];
@@ -616,11 +617,11 @@ function udCareerCheck(kind,id){
  const trust=boss?udPerson(boss).trust:0;
  const current=udCareerInfo();
  if(kind==="apply"){
-  if(!f||f.acquired||!boss||c.employer===f.id)return "雇用先を選択";
+  if(!f||f.acquired||udInsolvent(f)||!boss||c.employer===f.id)return "雇用先を選択";
   if((f.relation||0)<-20||trust<(c.rank?25:10))return "経営者の信頼が不足（就職10・転職25）";
   if(f.wealth<UD_CAREER_GRADES[1].pay*4)return "雇用先の資金不足";
  }else if(kind==="promote"){
-  if(!c.rank||c.rank>=3)return "昇進対象外";
+  if(!c.rank||c.rank>=3||udInsolvent(current.employer))return "昇進対象外";
   const weeks=c.rank===1?4:12,required=c.rank===1?15:30;
   if(c.tenure<weeks||current.trust<required)return "勤務"+weeks+"週・上司の信頼"+required+"が必要";
   if(current.employer.wealth<UD_CAREER_GRADES[c.rank+1].pay*4)return "雇用先の資金不足";
@@ -652,7 +653,7 @@ function udCareerWorkCheck(){
  if(u.workWeek===strategyWeekIndex()||S.horses.some(h=>horseActionState(h).raced))return "勤務済み・出走済み";
  if(!udCanSpend(3))return "行動力・疲労";
  if(c.rank&&udWorld().location!==i.place)return "勤務地へ移動";
- if(i.employer&&i.employer.wealth<i.pay)return "雇用先の給与資金不足";
+ if(i.employer&&(udInsolvent(i.employer)||i.employer.wealth<i.pay))return "雇用先の給与資金不足・事業停止";
  return "";
 }
 // All old work entry points and automatic operation share one weekly work lock.
@@ -770,7 +771,7 @@ function udLaborMonth(){
  }).sort((a,b)=>udPerson(a).loyalty-udPerson(b).loyalty||b.ambition-a.ambition||a.id.localeCompare(b.id));
  for(const a of candidates){
   const from=farmById(a.farmId),fee=udHiringFee(a);
-  const options=farms.filter(f=>f.id!==a.farmId&&f.wealth>=1000000+fee&&agents.filter(b=>b.farmId===f.id&&b.role===a.role).length<2)
+  const options=farms.filter(f=>f.id!==a.farmId&&!udInsolvent(f)&&f.wealth>=1000000+fee&&agents.filter(b=>b.farmId===f.id&&b.role===a.role).length<2)
    .map(f=>({f,score:udEconomy(f).staff*.55+udEconomy(f).trust*.45+(agents.some(b=>b.farmId===f.id&&b.role===a.role)?0:15)}))
    .sort((a,b)=>b.score-a.score||String(a.f.id).localeCompare(String(b.f.id)));
   const best=options[0],current=from?(udEconomy(from).staff+udEconomy(from).trust)/2:0;
@@ -817,7 +818,7 @@ function udReleaseStaff(id){
 }
 function udInsideInfo(id){
  const p=udPolitics(),a=udAgents().find(a=>a.id===id),f=a&&farmById(a.farmId),now=strategyWeekIndex();
- if(!p||!a||!f||f.acquired||a.role===0)return null;
+ if(!p||!a||!f||f.acquired||udInsolvent(f)||a.role===0)return null;
  const social=udPerson(a),plan=p.plans[id],info=udFactionInfo(f.id),u=underdogState();
  const valid=!!(plan&&plan.farmId===f.id&&plan.expires>=now);
  const chance=clamp(.35+social.trust/200+(100-social.loyalty)/300+info.tension/350-a.caution/350-u.suspicion/250,.15,.85);
@@ -862,7 +863,7 @@ function udPoliticsTick(){
  udStaffTick();
  const now=strategyWeekIndex();
  for(const [id,plan] of Object.entries(p.plans))if(plan.expires<now)delete p.plans[id];
- if(now%4===0){udFactionMonth();udNpcCareerMonth();udLaborMonth();udStartupMonth();udBoardMonth();udLoyaltyMonth();}
+ if(now%4===0){udFactionMonth();udNpcCareerMonth();udReorgMonth();udLaborMonth();udStartupMonth();udBoardMonth();udLoyaltyMonth();}
  return true;
 }
 const __udPoliticsTick=udTick;udTick=function(){__udPoliticsTick();udPoliticsTick();};
@@ -884,7 +885,7 @@ function renderUdPolitics(container){
  const h=document.createElement("h3");h.textContent="企業内派閥・人材市場";section.append(h);
  for(const f of S.npcFarms.filter(f=>!f.acquired)){
   const i=udFactionInfo(f.id),line=document.createElement("div");line.className="small";
-  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);section.append(line);
+  line.textContent=f.name+(f.startup?"（新興企業）":"")+"：経営派 "+i.management+"人 / 改革派 "+i.reform+"人 / 改革派支持 "+i.support+"% / 対立 "+i.tension+"/100"+(i.leader?" / 改革派代表："+(udAgents().find(a=>a.id===i.leader)?.name||"不明"):"");renderUdBoard(line,f);renderUdReorg(line,f);section.append(line);
  }
  const staff=udAgents().filter(a=>a.farmId===UD_PLAYER_EMPLOYER);
  const payroll=document.createElement("p");payroll.textContent="自牧場の雇用 "+staff.length+"/2人 / 週給合計 "+yen(staff.reduce((sum,a)=>sum+udHiringWage(a),0));section.append(payroll);
@@ -920,7 +921,7 @@ function udNpcCareerMonth(){
   const f=farmById(a.farmId),j=udNpcCareer(a);
   if(!f||f.acquired||a.role===0)continue;
   const salary=UD_NPC_MONTHLY_PAY[j.rank],e=udEconomy(f),social=udPerson(a);
-  if(f.wealth<salary+1000000){j.missed++;social.loyalty=clamp(social.loyalty-4,0,100);continue;}
+  if(udInsolvent(f)||f.wealth<salary+1000000){j.missed++;social.loyalty=clamp(social.loyalty-4,0,100);continue;}
   f.wealth-=salary;j.cash+=salary;j.cash=Math.max(0,j.cash-180000);
   j.service+=4;j.experience+=4;
   // A stable company can promote an experienced employee when a management slot is open.
@@ -981,7 +982,7 @@ function udBoardCandidate(f,id=null){
   .sort((a,b)=>udNpcCareer(b).rank-udNpcCareer(a).rank||b.ambition-a.ambition||a.id.localeCompare(b.id))[0]||null;
 }
 function udBoardInfo(id){
- const f=farmById(id),p=udPolitics();if(!p||!f||f.acquired)return null;
+ const f=farmById(id),p=udPolitics();if(!p||!f||f.acquired||udInsolvent(f))return null;
  const r=udBoardRecord(id),i=udFactionInfo(id),e=udEconomy(f),now=strategyWeekIndex(),pending=r.pending;
  const incumbent=udAgents().find(a=>a.farmId===id&&a.role===0);
  const candidate=udBoardCandidate(f,pending?.candidate||null);
@@ -1030,7 +1031,7 @@ function udBoardMonth(){
  if(!p||p.boardMonth===month)return false;p.boardMonth=month;
  for(const f of S.npcFarms){
   const r=udBoardRecord(f.id);
-  if(f.acquired){r.pending=null;continue;}
+  if(f.acquired||udInsolvent(f)){r.pending=null;continue;}
   const v=udBoardInfo(f.id);
   if(r.pending){
    if(now<r.pending.ready)continue;
@@ -1077,7 +1078,7 @@ function udLoyaltyRecord(id){
 function udRivalOffer(a){
  if(!a||a.farmId!==UD_PLAYER_EMPLOYER||a.role===0)return null;
  const agents=udAgents(),fee=udHiringFee(a);
- return S.npcFarms.filter(f=>!f.acquired&&f.wealth>=1000000+fee+UD_NPC_MONTHLY_PAY[2]*4&&agents.filter(b=>b.farmId===f.id&&b.role===a.role).length<2)
+ return S.npcFarms.filter(f=>!f.acquired&&!udInsolvent(f)&&f.wealth>=1000000+fee+UD_NPC_MONTHLY_PAY[2]*4&&agents.filter(b=>b.farmId===f.id&&b.role===a.role).length<2)
   .map(f=>({f,score:udEconomy(f).staff*.55+udEconomy(f).trust*.45+Math.max(0,-(f.relation||0))*.15}))
   .sort((a,b)=>b.score-a.score||String(a.f.id).localeCompare(String(b.f.id)))[0]?.f||null;
 }
@@ -1162,3 +1163,110 @@ function renderUdLoyalty(line,a){
  const reason=udRetentionCheck(a.id),b=document.createElement("button");b.textContent=(v.kind==="staff"?"引き留め 12万円":"協力者フォロー 5万円")+(reason?"（"+reason+"）":"");b.disabled=!!reason;b.onclick=()=>udRetention(a.id);line.append(b);
 }
 Object.assign(window,{udLoyaltyInfo,udLoyaltyRecord,udLoyaltyMonth,udRetentionCheck,udRetention});
+
+/* Corporate restructuring: distress, operational insolvency and funded rescue.
+   A group affiliation is operating cooperation, not a transfer of legal shares. */
+function udReorgRecord(id){
+ const p=udPolitics();if(!p)return null;
+ if(!p.reorg||typeof p.reorg!=="object")p.reorg={};
+ return p.reorg[id]||(p.reorg[id]={status:"normal",streak:0,since:-1,review:-1,parent:null,failures:0,rescues:0,received:0,last:null});
+}
+function udInsolvent(f){
+ if(!f||f.acquired||!underdogState())return false;
+ return udPolitics()?.reorg?.[f.id]?.status==="insolvent";
+}
+function udReorgCritical(f){return f.wealth<2000000||((f.debt||0)>5000000&&(f.debt||0)>f.wealth*2);}
+function udReorgAmount(f){return Math.max(2000000,Math.ceil(Math.max(5000000,(f.debt||0)/2+1000000)-f.wealth));}
+function udReorgInfo(id){
+ const f=farmById(id),r=udReorgRecord(id);if(!f||!r)return null;
+ return {...r,status:f.acquired?"acquired":r.status,amount:udReorgAmount(f),critical:udReorgCritical(f)};
+}
+function udGroupLinked(a,b){
+ const p=udPolitics();if(!p)return false;
+ if(a.acquired||b.acquired)return false;
+ const pa=p.reorg?.[a.id]?.parent,pb=p.reorg?.[b.id]?.parent;
+ return pa===b.id||pb===a.id||!!(pa&&pa===pb);
+}
+function udReorgSponsor(f){
+ const p=udPolitics(),amount=udReorgAmount(f),r=udReorgRecord(f.id);
+ if(amount>30000000)return null;
+ // One-level governance groups. A parent cannot simultaneously become a subsidiary.
+ if(S.npcFarms.some(b=>!b.acquired&&p.reorg?.[b.id]?.parent===f.id))return null;
+ const candidates=S.npcFarms.filter(b=>b!==f&&!b.acquired&&!udInsolvent(b)&&!udReorgCritical(b)&&!p.reorg?.[b.id]?.parent&&
+  b.wealth>=20000000+amount&&(r.parent===b.id||S.npcFarms.filter(c=>!c.acquired&&p.reorg?.[c.id]?.parent===b.id).length<2))
+  .sort((a,b)=>(a.id===r.parent?-1:b.id===r.parent?1:0)||udRelation(f.id,b.id)-udRelation(f.id,a.id)||b.wealth-a.wealth||String(a.id).localeCompare(String(b.id)));
+ return candidates[0]||null;
+}
+function udReorgDeclare(f){
+ const p=udPolitics(),u=underdogState(),r=udReorgRecord(f.id),now=strategyWeekIndex(),e=udEconomy(f);
+ r.status="insolvent";r.since=now;r.review=now+4;r.failures++;r.last={week:now,kind:"事業停止"};
+ f.distress=true;f.strength=Math.max(45,f.strength-3);e.trust=clamp(e.trust-12,0,100);e.staff=clamp(e.staff-8,0,100);
+ u.allies=u.allies.filter(id=>id!==f.id);u.coalition=(u.coalition||[]).filter(id=>id!==f.id);
+ if(p.boards?.[f.id])p.boards[f.id].pending=null;
+ for(const [id,plan] of Object.entries(p.plans))if(plan.farmId===f.id)delete p.plans[id];
+ // Release one employee, retaining the exact person ID and employment history.
+ const a=udAgents().filter(a=>a.farmId===f.id&&a.role!==0).sort((a,b)=>udPerson(a).loyalty-udPerson(b).loyalty||a.id.localeCompare(b.id))[0];
+ if(a)udMoveTalent(a,UD_FREE_AGENT);
+ for(const b of S.npcFarms)if(p.reorg?.[b.id]?.parent===f.id)p.reorg[b.id].parent=null;
+ udPoliticalLog(f.name+"：資金繰り破綻、事業停止。再建スポンサーを募集。");
+}
+function udReorgRecover(f,amount,parent,kind){
+ const r=udReorgRecord(f.id),e=udEconomy(f),now=strategyWeekIndex();
+ f.wealth+=amount;r.received+=amount;r.rescues++;r.status="recovering";r.since=now;r.review=now+8;r.streak=0;r.parent=parent||null;r.last={week:now,kind,amount};
+ e.trust=clamp(e.trust+8,0,100);e.staff=clamp(e.staff+3,0,100);f.distress=f.wealth<4500000;
+ if(parent)udChange(f.id,parent,30);
+ udPoliticalLog(f.name+"："+kind+"。再建資金 "+yen(amount)+"。");
+}
+function udReorgCheck(id){
+ const f=farmById(id),p=udPolitics(),w=udWorld();if(!p||!f||!udInsolvent(f))return "事業停止企業のみ";
+ if(w.location!=="office")return "企業本社へ移動";
+ if(p.actionWeek===strategyWeekIndex()||!udCanSpend(2))return "週次行動制限";
+ if(S.money<udReorgAmount(f))return "再建資金不足";
+ return "";
+}
+function udPlayerRescue(id){
+ if(udReorgCheck(id))return false;
+ const f=farmById(id),p=udPolitics(),amount=udReorgAmount(f);
+ moneyOut(amount,"企業再建支援",f.name);p.actionWeek=strategyWeekIndex();udSpend(2);
+ udReorgRecover(f,amount,null,"主人公の資金支援");changeRelation(f,15,"再建支援");gainInfluence(4,"企業再建");
+ renderAll();autosaveGame("corporate-rescue");return true;
+}
+function udReorgMonth(){
+ const p=udPolitics(),now=strategyWeekIndex(),month=Math.floor(now/4);if(!p||p.reorgMonth===month)return false;
+ p.reorgMonth=month;const funded=new Set();
+ for(const f of S.npcFarms){
+  const r=udReorgRecord(f.id);
+  if(f.acquired){r.parent=null;r.streak=0;r.status="normal";continue;}
+  if(r.parent){const parent=farmById(r.parent);if(!parent||parent.acquired||udInsolvent(parent))r.parent=null;}
+  if(r.status==="insolvent"){
+   if(now<r.review)continue;
+   if(!udReorgCritical(f)&&f.wealth>=5000000){udReorgRecover(f,0,r.parent,"自己再建");continue;}
+   const sponsor=udReorgSponsor(f),amount=udReorgAmount(f);
+   if(sponsor&&!funded.has(sponsor.id)){
+    sponsor.wealth-=amount;funded.add(sponsor.id);udReorgRecover(f,amount,sponsor.id,"企業グループへ再編");
+   }
+   continue;
+  }
+  if(udReorgCritical(f)){
+   r.streak++;
+   if(r.streak>=2){udReorgDeclare(f);continue;}
+   if(r.status!=="watch"){r.status="watch";r.since=now;udPoliticalLog(f.name+"：資金繰り危機。");}
+  }else{
+   r.streak=0;
+   if(r.status==="recovering"&&now>=r.review){r.status=f.wealth>=4000000?"normal":"watch";r.last={week:now,kind:r.status==="normal"?"再建完了":"再建監視継続"};udPoliticalLog(f.name+"："+r.last.kind+"。");}
+   else if(r.status!=="recovering")r.status=f.wealth<4000000?"watch":"normal";
+  }
+ }
+ return true;
+}
+function renderUdReorg(line,f){
+ const v=udReorgInfo(f.id);if(!v)return;
+ const labels={normal:"通常",watch:"経営難",insolvent:"事業停止",recovering:"再建中",acquired:"傘下企業"};
+ const status=document.createElement("div");status.className="small";
+ status.textContent="経営状態："+labels[v.status]+(v.parent?" / グループ："+(farmById(v.parent)?.name||"不明"):"")+(v.status==="insolvent"?" / 必要資金 "+yen(v.amount):"")+(v.status==="recovering"?" / 再建審査まで "+Math.max(0,v.review-strategyWeekIndex())+"週":"");
+ line.append(status);
+ if(v.status==="insolvent"&&udWorld().location==="office"){
+  const reason=udReorgCheck(f.id),b=document.createElement("button");b.textContent="再建支援 "+yen(v.amount)+(reason?"（"+reason+"）":"");b.disabled=!!reason;b.onclick=()=>udPlayerRescue(f.id);line.append(b);
+ }
+}
+Object.assign(window,{udReorgInfo,udReorgRecord,udReorgMonth,udInsolvent,udReorgCheck,udPlayerRescue});

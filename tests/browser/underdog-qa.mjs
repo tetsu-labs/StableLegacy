@@ -396,6 +396,42 @@ try{
  assert.ok(loyalty.opened&&loyalty.pending&&loyalty.duplicate&&loyalty.persisted&&loyalty.resolved&&loyalty.moved&&loyalty.playerUnchanged&&loyalty.unique&&loyalty.noRepeat&&loyalty.warn&&loyalty.remote&&loyalty.retained&&loyalty.blockedAgain&&loyalty.stayed&&loyalty.consulted&&loyalty.sourced&&loyalty.leakWarning&&loyalty.leaked&&loyalty.cooldown&&loyalty.restoredOffer&&loyalty.unpaid&&loyalty.classic);
  assert.equal(loyalty.fee,180000);assert.equal(loyalty.paid,180000);assert.equal(loyalty.cost,120000);assert.equal(loyalty.bonus,120000);
  console.log("NPC LOYALTY QA",JSON.stringify(loyalty));
+ // Insolvency: two warning months, genuine suspension, conserved rescue resources and group affiliation.
+ const reorg=await page.evaluate(()=>{
+  const t=window.__stableLegacyTest,reset=()=>t.setState(window.buildUnderdogState("diplomat")),advance=n=>{for(let i=0;i<n;i++)t.advanceDate();};
+  reset();let s=t.getState(),[f,g]=s.npcFarms,id=f.id,playersCash=s.money;
+  const count=window.udAgents().length,workerCount=window.udAgents().filter(a=>a.farmId===id&&a.role!==0).length;
+  f.wealth=1000000;f.playerEquity=20;s.underdog.allies=[id];window.udChange(id,g.id,100);
+  const warned=window.udReorgMonth()&&window.udReorgInfo(id).status==="watch",sameMonth=!window.udReorgMonth();
+  advance(4);const failed=window.udReorgMonth()&&window.udInsolvent(f),d=window.udReorgInfo(id);
+  const workforce=window.udAgents().filter(a=>a.farmId===id&&a.role!==0).length===workerCount-1&&window.udAgents().length===count;
+  const noAlliance=!s.underdog.allies.includes(id),boardBlocked=window.udBoardInfo(id)===null;
+  const beforeAnnual=f.wealth,beforeWins=f.g1;window.simulateNpcYear();const suspended=f.wealth===beforeAnnual&&f.g1===beforeWins&&f.seasonG1===0;
+  const snapshot=JSON.parse(JSON.stringify(s));t.setState(snapshot);s=t.getState();[f,g]=s.npcFarms;
+  const persisted=window.udInsolvent(f)&&window.udReorgInfo(id).failures===1&&!window.udReorgMonth();
+  advance(4);const assets=g.wealth,oldCash=f.wealth;const backed=window.udReorgMonth(),v=window.udReorgInfo(id);
+  const sponsored=backed&&v.parent===g.id&&v.status==="recovering"&&!window.udInsolvent(f);
+  const amount=f.wealth-oldCash,debit=assets-g.wealth,ownership=f.playerEquity===20&&!f.acquired;
+  const playerUnchanged=s.money===playersCash;advance(8);window.udReorgMonth();const recovered=window.udReorgInfo(id).status==="normal";
+  g.acquired=true;advance(4);window.udReorgMonth();const unlinked=!window.udReorgInfo(id).parent;
+  // No eligible sponsor: the firm remains suspended until funded by the player.
+  reset();s=t.getState();f=s.npcFarms[0];id=f.id;f.wealth=1000000;
+  for(const other of s.npcFarms.filter(x=>x!==f))other.wealth=10000000;
+  window.udReorgMonth();advance(4);window.udReorgMonth();advance(4);window.udReorgMonth();
+  const unresolved=window.udInsolvent(f);
+  window.udTravel("office");const insufficient=!window.udPlayerRescue(id);
+  s.money=10000000;window.udTravel("home");const remote=!window.udPlayerRescue(id);window.udTravel("office");
+  const cash=s.money,rel=f.relation,influence=s.influence,firmCash=f.wealth;
+  const rescued=window.udPlayerRescue(id),cost=cash-s.money,credit=f.wealth-firmCash,ap=window.udLife().spent;
+  const noShares=!f.acquired&&f.playerEquity===0&&f.relation===rel+15&&s.influence===influence+4;
+  const noRepeat=!window.udPlayerRescue(id),rescueSaved=JSON.parse(JSON.stringify(s));t.setState(rescueSaved);
+  const saved=window.udReorgInfo(id).status==="recovering"&&window.udReorgInfo(id).received===4000000;
+  t.setState(t.defaultState());const classic=!window.udReorgMonth()&&!window.udPlayerRescue(id);
+  return {warned,sameMonth,failed,failures:d.failures,workforce,noAlliance,boardBlocked,suspended,persisted,sponsored,amount,debit,ownership,playerUnchanged,recovered,unlinked,unresolved,insufficient,remote,rescued,cost,credit,ap,noShares,noRepeat,saved,classic};
+ });
+ assert.ok(reorg.warned&&reorg.sameMonth&&reorg.failed&&reorg.workforce&&reorg.noAlliance&&reorg.boardBlocked&&reorg.suspended&&reorg.persisted&&reorg.sponsored&&reorg.ownership&&reorg.playerUnchanged&&reorg.recovered&&reorg.unlinked&&reorg.unresolved&&reorg.insufficient&&reorg.remote&&reorg.rescued&&reorg.noShares&&reorg.noRepeat&&reorg.saved&&reorg.classic);
+ assert.equal(reorg.failures,1);assert.equal(reorg.amount,4000000);assert.equal(reorg.debit,4000000);assert.equal(reorg.cost,4000000);assert.equal(reorg.credit,4000000);assert.equal(reorg.ap,2);
+ console.log("CORPORATE RESTRUCTURING QA",JSON.stringify(reorg));
  const rows=[];
  for(const seed of [1,2,3])for(const diplomacy of [false,true]){
   const row=await page.evaluate(({seed,diplomacy})=>{
@@ -426,11 +462,11 @@ try{
     if(firstBuyout===null&&s.npcFarms.some(f=>f.acquired))firstBuyout=year;
     if(clearYear===null&&s.underdog.victory)clearYear=year;
    }
-   return {seed,diplomacy,initial,startups:s.npcFarms.filter(f=>f.startup).length,npcPromotions:window.udAgents().reduce((sum,a)=>sum+window.udNpcCareer(a).promotions,0),boardVotes:Object.values(window.udPolitics().boards||{}).reduce((sum,b)=>sum+b.votes,0),boardChanges:Object.values(window.udPolitics().boards||{}).reduce((sum,b)=>sum+b.changes,0),uniqueManagers:s.npcFarms.every(f=>window.udAgents().filter(a=>a.farmId===f.id&&a.role===0).length===1),firstWin,firstG1,firstBuyout,firstNegative,clearYear,minCash,money:s.money,g1:s.totalG1,acquired:s.npcFarms.filter(f=>f.acquired).length,allies:s.underdog.allies.length,actions,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,errors:(s.errorLogs||[]).length+(s.errorLog||[]).length};
+   return {seed,diplomacy,initial,startups:s.npcFarms.filter(f=>f.startup).length,npcPromotions:window.udAgents().reduce((sum,a)=>sum+window.udNpcCareer(a).promotions,0),boardVotes:Object.values(window.udPolitics().boards||{}).reduce((sum,b)=>sum+b.votes,0),boardChanges:Object.values(window.udPolitics().boards||{}).reduce((sum,b)=>sum+b.changes,0),insolvencies:Object.values(window.udPolitics().reorg||{}).reduce((sum,b)=>sum+b.failures,0),rescues:Object.values(window.udPolitics().reorg||{}).reduce((sum,b)=>sum+b.rescues,0),groupValid:s.npcFarms.every(f=>{const p=window.udReorgInfo(f.id).parent;return !p||(p!==f.id&&s.npcFarms.some(b=>b.id===p)&&!window.udReorgInfo(p).parent)}),uniqueManagers:s.npcFarms.every(f=>window.udAgents().filter(a=>a.farmId===f.id&&a.role===0).length===1),firstWin,firstG1,firstBuyout,firstNegative,clearYear,minCash,money:s.money,g1:s.totalG1,acquired:s.npcFarms.filter(f=>f.acquired).length,allies:s.underdog.allies.length,actions,winRate:s.autoStats.races?s.autoStats.wins/s.autoStats.races:0,errors:(s.errorLogs||[]).length+(s.errorLog||[]).length};
   },{seed,diplomacy});
   assert.deepEqual(row.initial,{money:1000000,horses:1,mares:0,maxRival:10000000000});
   assert.equal(row.errors,0);
-  assert.ok(Number.isFinite(row.money));assert.ok(row.startups<=3&&row.npcPromotions>=0);assert.ok(row.boardVotes>=row.boardChanges&&row.uniqueManagers);
+  assert.ok(Number.isFinite(row.money));assert.ok(row.startups<=3&&row.npcPromotions>=0);assert.ok(row.boardVotes>=row.boardChanges&&row.uniqueManagers&&row.groupValid&&row.insolvencies>=row.rescues);
   rows.push(row);console.log("UNDERDOG SEED",JSON.stringify(row));
  }
  assert.equal(errors.length,0,errors.join("\n"));
